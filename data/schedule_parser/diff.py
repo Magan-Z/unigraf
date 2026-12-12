@@ -42,6 +42,17 @@ def _key(lesson: dict) -> tuple:
     return tuple(tuple(v) if isinstance(v, list) else v for v in (lesson[f] for f in KEY_FIELDS))
 
 
+def _by_key(lessons: list[dict]) -> dict[tuple, dict]:
+    """Занятия по ключу. Два преподавателя в одно время дают одинаковый ключ — различаем их по порядку."""
+    result: dict[tuple, dict] = {}
+    for lesson in lessons:
+        n = 0
+        while (*_key(lesson), n) in result:
+            n += 1
+        result[(*_key(lesson), n)] = lesson
+    return result
+
+
 def compare(previous: dict | None, new_groups: dict[str, dict], new_version: str) -> dict:
     """Строит diff/latest.json. new_groups — содержимое новых groups/<id>.json."""
     result = {
@@ -60,8 +71,8 @@ def compare(previous: dict | None, new_groups: dict[str, dict], new_version: str
     result["groupsRemoved"] = sorted(set(old_groups) - set(new_groups))
 
     for group_id in sorted(set(new_groups) & set(old_groups)):
-        old = {_key(l): l for l in old_groups[group_id]["lessons"]}
-        new = {_key(l): l for l in new_groups[group_id]["lessons"]}
+        old = _by_key(old_groups[group_id]["lessons"])
+        new = _by_key(new_groups[group_id]["lessons"])
 
         added = [new[k] for k in new if k not in old]
         removed = [old[k] for k in old if k not in new]

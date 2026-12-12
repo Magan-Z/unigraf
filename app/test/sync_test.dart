@@ -11,6 +11,12 @@ import 'package:unigraf/data/repositories/schedule_repository.dart';
 
 import 'support/fakes.dart';
 
+/// Сколько групп во встроенной копии: перед сборкой APK она пересобирается, и число групп растёт вместе с расписанием.
+int bundledGroups() {
+  final index = jsonDecode(File('assets/schedule/index.json').readAsStringSync()) as Map<String, dynamic>;
+  return [for (final form in index['forms'] as List) ...(form as Map)['groups'] as List].length;
+}
+
 void main() {
   late AppDatabase db;
 
@@ -49,7 +55,7 @@ void main() {
   test('без сети и без кэша работает встроенная копия', () async {
     final r = repo(null);
     final index = await r.loadIndex();
-    expect(index.forms.expand((f) => f.groups), hasLength(50));
+    expect(index.forms.expand((f) => f.groups), hasLength(bundledGroups()));
     final group = await r.loadGroup('ofo-1-bi-25');
     expect(group.lessons, hasLength(23));
     expect(await r.lastFetchedAt(), isNull);
@@ -163,7 +169,7 @@ void main() {
     expect(await db.select(db.scheduleCache).get(), isEmpty);
   });
 
-  test('loadAllGroups отдаёт все 50 групп', () async {
-    expect(await repo(null).loadAllGroups(), hasLength(50));
+  test('loadAllGroups отдаёт все группы', () async {
+    expect(await repo(null).loadAllGroups(), hasLength(bundledGroups()));
   });
 }

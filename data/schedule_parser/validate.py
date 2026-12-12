@@ -36,9 +36,12 @@ def validate(sheets: dict[str, list[Group]], previous: dict | None) -> list[str]
         if len(all_groups) < MIN_GROUPS_SHARE * len(old_groups):
             errors.append(f"Групп стало {len(all_groups)}, а было {len(old_groups)} — подозрительно мало")
 
-        old_lessons = sum(len(g["lessons"]) for g in old_groups.values())
-        if old_lessons and abs(len(all_lessons) - old_lessons) / old_lessons > MAX_LESSONS_CHANGE:
+        # Сравниваем только группы, которые были и раньше: иначе добавление новых групп выглядело бы поломкой
+        common = [g for g in all_groups if g.id in old_groups]
+        old_lessons = sum(len(old_groups[g.id]["lessons"]) for g in common)
+        new_lessons = sum(len(g.lessons) for g in common)
+        if old_lessons and abs(new_lessons - old_lessons) / old_lessons > MAX_LESSONS_CHANGE:
             errors.append(
-                f"Число занятий изменилось слишком сильно: было {old_lessons}, стало {len(all_lessons)}"
+                f"Число занятий изменилось слишком сильно: было {old_lessons}, стало {new_lessons}"
             )
     return errors

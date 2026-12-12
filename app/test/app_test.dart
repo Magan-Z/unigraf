@@ -35,7 +35,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fakes.dart';
 
-Future<void> _start(WidgetTester tester, {Map<String, Object> prefs = const {}, DateTime? now, FakeGateway? gateway, List extraOverrides = const [], SharedApi? sharedApi}) async {
+Future<void> _start(WidgetTester tester, {Map<String, Object> prefs = const {}, DateTime? now, FakeGateway? gateway, List extraOverrides = const [], SharedApi? sharedApi, AssetBundle? assets}) async {
   // Высокий «экран», чтобы весь список строился сразу (ListView строит только видимое)
   tester.view.physicalSize = const Size(900, 2600);
   tester.view.devicePixelRatio = 1;
@@ -52,7 +52,7 @@ Future<void> _start(WidgetTester tester, {Map<String, Object> prefs = const {}, 
     overrides: [
       sharedPreferencesProvider.overrideWithValue(sp),
       databaseProvider.overrideWithValue(db),
-      repositoryProvider.overrideWithValue(ScheduleRepository(db: db, assets: DiskAssets())),
+      repositoryProvider.overrideWithValue(ScheduleRepository(db: db, assets: assets ?? DiskAssets())),
       notificationGatewayProvider.overrideWithValue(gateway ?? FakeGateway()),
       clockProvider.overrideWithValue(FixedClock(now ?? DateTime.utc(2026, 10, 7, 10, 30))), // 13:30 по Москве
       sharedApiProvider.overrideWithValue(sharedApi), // по умолчанию общий сервер выключен; тесты старосты подставляют свой
@@ -71,8 +71,40 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+/// Встроенная копия, где у 1 БИ-25 пару в среду в 13:00 ведут сразу двое в разных кабинетах.
+class _TwoTeachersAssets extends DiskAssets {
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    final text = await super.loadString(key);
+    if (!key.endsWith('ofo-1-bi-25.json')) return text;
+    final doc = jsonDecode(text) as Map<String, dynamic>;
+    final lessons = doc['lessons'] as List;
+    final now = lessons.cast<Map<String, dynamic>>().firstWhere((l) => l['weekday'] == 3 && l['pair'] == 3);
+    lessons.add({...now, 'teacher': 'Второй П.П.', 'room': '4-07'});
+    return jsonEncode(doc);
+  }
+}
+
 void main() {
   const profile = {'form': 'ofo', 'groupId': 'ofo-1-bi-25', 'subgroup': 1, 'pe': 'male'};
+
+  testWidgets('Два преподавателя в одной паре: в «Сейчас» оба кабинета, в списке две карточки, пар столько же', (tester) async {
+    await _start(tester, prefs: profile);
+    final summary = tester.widgetList<Text>(find.textContaining(RegExp(r'^\d пар'))).map((t) => t.data).toList();
+    expect(summary, isNotEmpty);
+
+    await _start(tester, prefs: profile, assets: _TwoTeachersAssets());
+    expect(find.text('2-05, 4-07'), findsOneWidget); // карточка «Сейчас»
+    expect(find.text('4-07'), findsOneWidget); // вторая карточка в списке
+    expect(find.textContaining('Второй П.П.'), findsNWidgets(2));
+    expect(tester.widgetList<Text>(find.textContaining(RegExp(r'^\d пар'))).map((t) => t.data).toList(), summary);
+
+    // Нажали на одну из двух карточек — действия идут над парой целиком, с обоими преподавателями
+    await tester.tap(find.text('4-07'));
+    await _settle(tester);
+    expect(find.textContaining('Второй П.П.'), findsNWidgets(3)); // карточка «Сейчас», вторая карточка и заголовок меню
+    expect(find.text('2-05, 4-07'), findsNWidgets(1));
+  });
 
   testWidgets('Первый запуск: выбор группы 1 БИ-25 → подгруппа → физ-ра → экран «Сегодня»', (tester) async {
     await _start(tester);

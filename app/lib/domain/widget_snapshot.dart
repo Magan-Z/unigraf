@@ -63,7 +63,7 @@ Map<String, dynamic> buildWidgetSnapshot({
 
   for (var i = 0; i < snapshotDays; i++) {
     final day = today.add(Duration(days: i));
-    final lessons = resolve(day, index, schedule, profile, overrides: overrides, forcedWeek: forcedWeek);
+    final lessons = mergeParallel(resolve(day, index, schedule, profile, overrides: overrides, forcedWeek: forcedWeek));
     final due = dueOn(homework, day);
     days.add({
       'date': _dayText(day),

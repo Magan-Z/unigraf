@@ -45,7 +45,7 @@ def check(out: str, config_path: str = "config.json") -> tuple[dict, list[str]]:
                     if lesson["tags"] and gender and gender not in lesson["tags"]:
                         continue
                     bell = bells[lesson["pair"] - 1]
-                    expected[(utc(day, bell[0]), utc(day, bell[1]), lesson["subject"], lesson["room"])] += 1
+                    expected[(utc(day, bell[0]), utc(day, bell[1]), lesson["subject"], lesson["room"] or "")] += 1
             day += timedelta(days=1)
 
         # Что записано в файле (длинные строки ICS переносятся: убираем переносы)

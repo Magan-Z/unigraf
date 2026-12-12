@@ -9,8 +9,12 @@ from dataclasses import dataclass
 
 from .sheet import Area, MergedSheet
 
-# Название группы: буквы, дефис, две цифры года («БИ-25», «М-ИВТ-26», «ИТиСС-23»)
-GROUP_RE = re.compile(r"[А-ЯЁа-яёA-Za-z]+-\d{2}\b")
+# Название группы: буквы, дефис, две цифры года («БИ-25», «М-ИВТ-26», «ИТиСС-23»).
+# Пробелы вокруг дефиса — частая опечатка («РФ -26»), их допускаем и убираем
+GROUP_RE = re.compile(r"[А-ЯЁа-яёA-Za-z]+\s*-\s*\d{2}\b")
+
+# Что ещё бывает в строке с названиями групп, кроме самих групп
+HEADER_RE = re.compile(r"^(дни недели|часы)$|^\d+\s*курс\b", re.IGNORECASE)
 
 # Ячейка «Часы»: «1-2», «3-4» … (на всякий случай допускаем пробелы и длинное тире)
 HOURS_RE = re.compile(r"^(\d+)\s*[-–—]\s*(\d+)$")
@@ -108,11 +112,15 @@ def _find_groups(
     """Шаги 3–4: группы и их подгруппы."""
     groups = []
     for col, text in _top_left_texts(sheet, group_row):
+        area = sheet.area(group_row, col)
         if not GROUP_RE.search(text):
-            continue
+            if HEADER_RE.search(text):
+                continue
+            # Лучше остановиться, чем молча потерять группу со всеми её парами
+            raise LayoutError(f"Лист «{sheet.title}», {area.coord}: «{text}» не похоже на название группы")
         # «1 БИ-25 (30)» → «1 БИ-25»; скобки бывают и пустыми: «М-ИВТ-25 ()»
         name = re.sub(r"\s*\([^)]*\)\s*$", "", text).strip()
-        area = sheet.area(group_row, col)
+        name = re.sub(r"\s*-\s*(?=\d{2}\b)", "-", name)
         day_col = max((d for d in day_cols if d < col), default=None)
         if day_col is None:
             raise LayoutError(f"Лист «{sheet.title}»: у группы {name} нет столбца «Дни недели» слева")

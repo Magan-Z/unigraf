@@ -64,7 +64,7 @@ List<PlannedNotification> planNotifications({
 
     // 1. Перед парой: «Философия → 3-01 · Кутаев А.Х.»
     if (notifyBeforeMin > 0) {
-      for (final l in resolve(day, index, schedule, profile, overrides: overrides, forcedWeek: forcedWeek)) {
+      for (final l in mergeParallel(resolve(day, index, schedule, profile, overrides: overrides, forcedWeek: forcedWeek))) {
         final fireAt = l.startAt.subtract(Duration(minutes: notifyBeforeMin));
         if (!fireAt.isAfter(now)) continue;
         result.add(PlannedNotification(

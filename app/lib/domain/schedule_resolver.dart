@@ -136,6 +136,29 @@ ResolvedLesson _toResolved(
   );
 }
 
+/// Сколько пар в дне. Два занятия в одно время (иностранный язык у двух преподавателей) — это одна пара.
+int pairCount(Iterable<ResolvedLesson> lessons) => {for (final l in lessons) l.pair}.length;
+
+/// Два преподавателя одного предмета в одной паре → одна запись («3-11, 4-07»): для карточки «Сейчас»,
+/// виджетов и напоминаний, где место есть только на одну. В списке дня они остаются двумя карточками.
+List<ResolvedLesson> mergeParallel(List<ResolvedLesson> lessons) {
+  final same = <(int, String, LessonKind), List<ResolvedLesson>>{};
+  for (final l in lessons) {
+    same.putIfAbsent((l.pair, l.subject, l.kind), () => []).add(l);
+  }
+  String? joined(Iterable<String?> values) {
+    final set = {for (final v in values) ?v};
+    return set.isEmpty ? null : set.join(', ');
+  }
+
+  return [
+    for (final group in same.values)
+      group.length == 1
+          ? group.first
+          : group.first.copyWith(teacher: joined(group.map((l) => l.teacher)), room: joined(group.map((l) => l.room))),
+  ];
+}
+
 /// Ближайший учебный день начиная с [from] (включительно), в который есть пары. Не дальше 14 дней.
 DateTime? nextStudyDay(
   DateTime from,

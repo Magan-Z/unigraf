@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .diff import compare, load_previous
-from .extract import extract_workbook
+from .extract import extract_sources
 from .layout import LayoutError
 from .publish import build_report, group_documents, make_version, write_public
 from .validate import validate
@@ -25,7 +25,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="schedule_parser", description="Разбор расписания из xlsx в JSON и .ics")
     parser.add_argument("--out", default="public", help="куда положить результат (по умолчанию public)")
     parser.add_argument("--config", default=str(DATA_DIR / "config.json"), help="путь к config.json")
-    parser.add_argument("--source", help="другой xlsx вместо указанного в config (для проверок)")
+    parser.add_argument("--source", help="другой основной xlsx вместо указанного в config (для проверок)")
     parser.add_argument(
         "--previous",
         help="прошлая публикация для сравнения: адрес сайта или папка (по умолчанию publicBaseUrl из config)",
@@ -40,7 +40,7 @@ def main() -> int:
 
     print(f"Читаю {source} …")
     try:
-        sheets = extract_workbook(source, config)
+        sheets = extract_sources(config, config_path.parent, source)
     except (LayoutError, ValueError, OSError) as error:
         # Файл не удалось даже разобрать (нет листа, сдвинулись заголовки, файла нет)
         (out / "report.txt").write_text(f"ОШИБКА разбора, публикация остановлена:\n  ✗ {error}\n", encoding="utf-8")

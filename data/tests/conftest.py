@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from schedule_parser.extract import extract_workbook
+from schedule_parser.extract import extract_sources, extract_workbook
 from schedule_parser.models import Group
 
 DATA_DIR = Path(__file__).resolve().parent.parent
@@ -25,3 +25,9 @@ def sheets(config: dict) -> dict[str, list[Group]]:
 def groups(sheets: dict[str, list[Group]]) -> dict[str, Group]:
     """Все группы по id."""
     return {g.id: g for gs in sheets.values() for g in gs}
+
+
+@pytest.fixture(scope="session")
+def all_sheets(config: dict) -> dict[str, list[Group]]:
+    """Все файлы расписания вместе — то, что публикуется."""
+    return extract_sources(config, DATA_DIR)

@@ -25,7 +25,8 @@ List<ResolvedLesson> sameLessonsAhead({
   // до конца семестра, но не дальше 20 недель
   final last = from.date.add(const Duration(days: 140));
   while (result.length < count && !day.isAfter(index.semesterEnd) && !day.isAfter(last)) {
-    for (final l in resolve(day, index, schedule, profile, overrides: overrides, forcedWeek: forcedWeek)) {
+    // два преподавателя в одной паре — это одно занятие в списке
+    for (final l in mergeParallel(resolve(day, index, schedule, profile, overrides: overrides, forcedWeek: forcedWeek))) {
       if (l.subject == from.subject && l.kind == from.kind && result.length < count) result.add(l);
     }
     day = day.add(const Duration(days: 1));

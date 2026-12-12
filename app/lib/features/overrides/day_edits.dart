@@ -11,6 +11,7 @@ import '../../core/formatting.dart';
 import '../../domain/assessments.dart';
 import '../../domain/group_shared.dart';
 import '../../domain/models.dart';
+import '../../domain/schedule_resolver.dart';
 import '../../domain/overrides_text.dart';
 import '../../domain/pair_suggestions.dart';
 import '../../domain/search.dart' show teacherFullName;
@@ -55,17 +56,28 @@ Future<Override?> _askAnnounce(BuildContext context, ProviderContainer container
   );
 }
 
+/// Правки действуют на пару целиком (номер пары и предмет), поэтому, если её ведут двое, берём обоих:
+/// иначе перенос оставил бы кабинет и преподавателя только нажатой карточки.
+ResolvedLesson _withParallel(ProviderContainer container, ResolvedLesson tapped) {
+  final data = container.read(myScheduleProvider).value;
+  if (data == null) return tapped;
+  final day = resolve(tapped.date, data.index, data.schedule, data.profile, overrides: data.overrides, forcedWeek: data.forcedWeek);
+  return mergeParallel(day).where((l) => l.pair == tapped.pair && l.subject == tapped.subject && l.kind == tapped.kind).firstOrNull ?? tapped;
+}
+
 /// Нажатие на пару: что с ней можно сделать.
-Future<void> showLessonActions(BuildContext context, ResolvedLesson lesson) {
+Future<void> showLessonActions(BuildContext context, ResolvedLesson tapped) {
   // Меню закрывается раньше, чем заканчивается действие, поэтому всё нужное берём заранее у внешнего контекста
   final container = ProviderScope.containerOf(context);
+  final lesson = _withParallel(container, tapped);
   final repo = container.read(overridesRepositoryProvider);
   final overrides = container.read(overridesProvider).value ?? const <Override>[];
   final rulesForThisPair = [for (final o in overrides) if (o.appliesOn(lesson.date) && o.pair == lesson.pair) o];
   final hasRepeatingRule = rulesForThisPair.any((o) => o.repeatWeekly);
   // Полное ФИО преподавателя из справочника института (если там есть), иначе как в расписании
   final directory = container.read(indexProvider).value?.teachers ?? const <String>[];
-  final teacherName = lesson.teacher == null ? null : teacherFullName(lesson.teacher!, directory);
+  // «Токаева А.С., Амирхажиев Н.У.» оставляем как есть: по первой фамилии нашлось бы ФИО только одного
+  final teacherName = lesson.teacher == null || lesson.teacher!.contains(',') ? lesson.teacher : teacherFullName(lesson.teacher!, directory);
 
   Future<void> save(List<Override> items) async {
     for (final o in items) {

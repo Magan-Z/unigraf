@@ -26,16 +26,42 @@ def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", latin).strip("-")
 
 
+def extract_sources(config: dict, base_dir: Path, main_source: Path | None = None) -> dict[str, list[Group]]:
+    """Все файлы расписания: основной (config «source») и дополнительные («extraSources»).
+
+    Группы из дополнительных файлов добавляются к листу основного файла с тем же кодом формы
+    (ofo / ozfo / mag): в приложении это один общий список форм обучения.
+    """
+    result = extract_workbook(main_source or base_dir / config["source"], config)
+    main_sheet = {conf["code"]: name for name, conf in config["sheets"].items()}
+    for extra in config.get("extraSources", []):
+        sheets = extract_workbook(base_dir / extra["source"], {**config, "sheets": extra["sheets"]})
+        for sheet_name, groups in sheets.items():
+            if not groups:
+                raise ValueError(f"{extra['source']}: на листе «{sheet_name}» не найдено ни одной группы")
+            result[main_sheet[extra["sheets"][sheet_name]["code"]]].extend(groups)
+    return result
+
+
 def extract_workbook(path: Path, config: dict) -> dict[str, list[Group]]:
     """Открывает xlsx и разбирает листы из config. Результат: имя листа → группы."""
     workbook = openpyxl.load_workbook(path, data_only=True)
     result = {}
     for sheet_name, sheet_conf in config["sheets"].items():
-        if sheet_name not in workbook.sheetnames:
-            raise ValueError(f"В файле нет листа «{sheet_name}»")
-        sheet = MergedSheet(workbook[sheet_name])
+        sheet = MergedSheet(workbook[_find_sheet(workbook.sheetnames, sheet_name)])
         result[sheet_name] = extract_sheet(sheet, sheet_conf["code"], config)
     return result
+
+
+def _find_sheet(names: list[str], wanted: str) -> str:
+    """Имя листа сравниваем без пробелов и знаков: «Магистратура ОЗФО)» — тот же лист, что «Магистратура ОЗФО»."""
+    def plain(name: str) -> str:
+        return re.sub(r"[^a-zа-яё0-9]", "", name.lower())
+
+    found = [name for name in names if plain(name) == plain(wanted)]
+    if len(found) != 1:
+        raise ValueError(f"В файле нет листа «{wanted}»" if not found else f"В файле несколько листов «{wanted}»")
+    return found[0]
 
 
 def extract_sheet(sheet: MergedSheet, form_code: str, config: dict) -> list[Group]:
@@ -78,7 +104,8 @@ def _lessons_in_slot(
 
     for subgroup in group.subgroups:
         col = subgroup.cols[0]
-        t1, t2 = sheet.text(top, col), sheet.text(bottom, col)
+        # Клетка из одной точки или прочерка — не пара
+        t1, t2 = (t if cell_text.has_letters(t) else "" for t in (sheet.text(top, col), sheet.text(bottom, col)))
         area1, area2 = sheet.area(top, col), sheet.area(bottom, col)
         if t1 and t1 == t2:
             remember(0, t1, subgroup.n, [area1, area2])
@@ -90,23 +117,25 @@ def _lessons_in_slot(
 
     lessons = []
     for (week, text), (subgroups, areas) in found.items():
-        parsed = cell_text.parse(text, config.get("subjectFixes"))
-        lessons.append(
-            Lesson(
-                weekday=slot.weekday,
-                pair=slot.pair,
-                week=week,
-                subgroups=sorted(subgroups),
-                kind=_lesson_kind(text, areas, layout),
-                subject=parsed.subject,
-                teacher=parsed.teacher,
-                room=parsed.room,
-                tags=parsed.tags,
-                raw=text,
-                cells=[a.coord for a in areas],
-                with_groups=_groups_sharing(areas, layout, group),
+        # Два преподавателя в одной клетке (иностранный язык) — это два занятия; raw у обоих — вся клетка
+        for part in cell_text.split_parallel(text):
+            parsed = cell_text.parse(part, config.get("subjectFixes"))
+            lessons.append(
+                Lesson(
+                    weekday=slot.weekday,
+                    pair=slot.pair,
+                    week=week,
+                    subgroups=sorted(subgroups),
+                    kind=_lesson_kind(text, areas, layout),
+                    subject=parsed.subject,
+                    teacher=parsed.teacher,
+                    room=parsed.room,
+                    tags=parsed.tags,
+                    raw=text,
+                    cells=[a.coord for a in areas],
+                    with_groups=_groups_sharing(areas, layout, group),
+                )
             )
-        )
     return lessons
 
 

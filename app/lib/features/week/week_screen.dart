@@ -121,7 +121,7 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
                             pairs: {for (final l in entry.lessons) l.pair},
                             pairSlots: pairSlots,
                             holiday: data.index.holidays.contains(entry.day),
-                            lessonCount: entry.lessons.length,
+                            lessonCount: pairCount(entry.lessons),
                             span: entry.lessons.isEmpty
                                 ? null
                                 : '${moscowTimeText(entry.lessons.first.startAt)}–${moscowTimeText(entry.lessons.last.endAt)}',

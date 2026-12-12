@@ -100,7 +100,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         final monday = shownDay.subtract(Duration(days: shownDay.weekday - 1));
         final counts = [
           for (var i = 0; i < 7; i++)
-            resolve(monday.add(Duration(days: i)), data.index, data.schedule, data.profile, overrides: data.overrides, forcedWeek: data.forcedWeek).length,
+            pairCount(resolve(monday.add(Duration(days: i)), data.index, data.schedule, data.profile, overrides: data.overrides, forcedWeek: data.forcedWeek)),
         ];
 
         final shownLessons =
@@ -109,7 +109,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         final beforeSemester = shownDay.isBefore(data.index.semesterStart);
         final summary = shownLessons.isEmpty
             ? (afterSemester ? 'Семестр закончился' : beforeSemester ? 'Семестр ещё не начался' : 'Свободный день')
-            : '${shownLessons.length} ${plural(shownLessons.length, 'пара', 'пары', 'пар')} · ${moscowTimeText(shownLessons.first.startAt)}–${moscowTimeText(shownLessons.last.endAt)}';
+            : '${pairCount(shownLessons)} ${plural(pairCount(shownLessons), 'пара', 'пары', 'пар')} · ${moscowTimeText(shownLessons.first.startAt)}–${moscowTimeText(shownLessons.last.endAt)}';
 
         return Column(
           children: [
@@ -284,7 +284,11 @@ class _DayPage extends ConsumerWidget {
       }
       next = lessons.where((l) => l.startAt.isAfter(now)).firstOrNull;
     }
-    final focus = current ?? next;
+    // В карточке «Сейчас» место на одну пару: двух преподавателей одного предмета называем вместе
+    final focused = current ?? next;
+    final focus = focused == null
+        ? null
+        : mergeParallel(lessons).firstWhere((l) => l.pair == focused.pair && l.subject == focused.subject && l.kind == focused.kind);
 
     // Подсказка про виджет — внутри списка, а не над ним: так она прокручивается и не отнимает место на узких экранах
     final children = <Widget>[const WidgetPromo()];
@@ -335,7 +339,7 @@ class _DayPage extends ConsumerWidget {
       }
       final phase = !isToday
           ? _Phase.future
-          : (!now.isBefore(l.endAt) ? _Phase.past : (l == current ? _Phase.current : _Phase.future));
+          : (!now.isBefore(l.endAt) ? _Phase.past : (current != null && l.startAt == current.startAt ? _Phase.current : _Phase.future));
       children.add(Reveal(
         index: i + 1,
         child: _TimelineRow(
