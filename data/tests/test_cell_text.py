@@ -76,3 +76,20 @@ def test_teacher_typo_fixes_from_config() -> None:
     fixes = json.loads((Path(__file__).parent.parent / "config.json").read_text(encoding="utf-8"))["subjectFixes"]
     assert parse("Биометрия Иноркаев В.А-Р. 2-05", fixes).teacher == "Инаркаев В.А-Р."
     assert parse("Информатика Абубакаров М. С-С. 3-12", fixes).teacher == "Абубакаров М.С-С."
+
+
+def test_second_file_teacher_typo_fixes_from_config() -> None:
+    import json
+    from pathlib import Path
+
+    fixes = json.loads((Path(__file__).parent.parent / "config.json").read_text(encoding="utf-8"))["subjectFixes"]
+    assert parse("Экономика Абубакаров А.В. 4-04", fixes).teacher == "Абубакаров М.В."
+    assert parse("Радиоэлектроника Мустафаев Т.А. 3-31", fixes).teacher == "Мустафаев Г.А."
+    assert parse("Иностранный язык Токаева А.А. 3-12", fixes).teacher == "Токаева А.С."
+    cell = parse("Нелинейные дифференциальные уравнения Константину Р. 4-16", fixes)
+    assert (cell.teacher, cell.room) == ("Константину-Ризос С.Г.", "4-16")
+    cell = parse("Математические методы в профессиональной деятельности Хасанова З. 4-39", fixes)
+    assert (cell.teacher, cell.room) == ("Хасанова З.А.", "4-39")
+    # полные инициалы другого человека не затрагиваются
+    assert parse("Философия Хасанова З.С. 3-08", fixes).teacher == "Хасанова З.С."
+
