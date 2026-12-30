@@ -8,7 +8,9 @@ import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../common/brand_mark.dart';
 import '../common/illustrations.dart';
+import '../common/reveal.dart';
 import '../common/sliding_segments.dart';
+import '../common/surface_card.dart';
 import '../../domain/teacher.dart';
 import '../teacher/teacher_picker.dart';
 
@@ -50,12 +52,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _finish(PeChoice pe) async {
-    await ref.read(settingsProvider.notifier).setProfile(UserProfile(
-          formCode: _form!.code,
-          groupId: _group!.id,
-          subgroup: _subgroup ?? 1,
-          pe: pe,
-        ));
+    await ref
+        .read(settingsProvider.notifier)
+        .setProfile(UserProfile(formCode: _form!.code, groupId: _group!.id, subgroup: _subgroup ?? 1, pe: pe));
     if (widget.changing && mounted) Navigator.of(context).pop();
   }
 
@@ -86,126 +85,185 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final group = _group;
 
     return ListView(
-      padding: const EdgeInsets.all(Gap.xl),
+      padding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.xl),
       children: [
         if (!widget.changing) ...[
-          // Приветствие: цветная карточка с иллюстрацией, названием и обещанием «без регистрации»
-          Container(
-            padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.xl, Gap.xl, Gap.lg),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(Radii.xl),
+          const Reveal(index: 0, child: _Welcome()),
+          const SizedBox(height: Gap.xl),
+          Reveal(
+            index: 1,
+            child: SlidingSegments<UserRole>(
+              proportional: MediaQuery.textScalerOf(context).scale(16) > 22,
+              segments: const [Segment(UserRole.student, 'Я студент'), Segment(UserRole.teacher, 'Я преподаватель')],
+              selected: _role,
+              onChanged: (r) => setState(() => _role = r),
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                BrandMark(size: 64, background: theme.colorScheme.primary, foreground: theme.colorScheme.onPrimary, accent: theme.colorScheme.tertiaryContainer),
-                const Spacer(),
-                const Illustration(IllustrationKind.welcome, width: 128),
-              ]),
-              const SizedBox(height: Gap.lg),
-              Text('UniGraf', style: theme.textTheme.displaySmall?.copyWith(color: theme.colorScheme.onPrimaryContainer)),
-              const SizedBox(height: Gap.sm),
-              Text(
-                'Расписание всего института в телефоне: пары, аудитории, домашка и напоминания. Без регистрации.',
-                style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onPrimaryContainer),
-              ),
-            ]),
           ),
           const SizedBox(height: Gap.xl),
-          SlidingSegments<UserRole>(
-            segments: const [Segment(UserRole.student, 'Я студент'), Segment(UserRole.teacher, 'Я преподаватель')],
-            selected: _role,
-            onChanged: (r) => setState(() => _role = r),
-          ),
-          const SizedBox(height: Gap.lg),
-          Text(
-            _role == UserRole.teacher ? 'Найдите себя в списке — это займёт несколько секунд' : 'Выберите свою группу — это займёт несколько секунд',
-            style: theme.textTheme.titleMedium,
-          ),
-          if (_role == UserRole.teacher)
-            Padding(
-              padding: const EdgeInsets.only(top: Gap.xs),
-              child: Text(
-                'Увидите свои пары во всех группах. Чтобы отправлять ДЗ студентам, понадобится код преподавателя (позже, в настройках).',
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          Reveal(
+            index: 2,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _role == UserRole.teacher
+                        ? 'Найдите себя в списке — это займёт несколько секунд'
+                        : 'Выберите свою группу — это займёт несколько секунд',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (_role == UserRole.teacher)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Gap.xs),
+                      child: Text(
+                        'Увидите свои пары во всех группах. Чтобы отправлять ДЗ студентам, понадобится код преподавателя (позже, в настройках).',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                ],
               ),
             ),
+          ),
           const SizedBox(height: Gap.lg),
         ],
         if (!widget.changing && _role == UserRole.teacher)
           TeacherPicker(onPicked: (name) => ref.read(settingsProvider.notifier).setTeacher(name))
         else ...[
-        _Step(
-          title: 'Форма обучения',
-          choices: [
-            for (final f in index.forms)
-              _Choice(f.title, selected: f == form, onTap: () {
-                setState(() {
-                  _form = f;
-                  _course = null;
-                  _group = null;
-                  _subgroup = null;
-                });
-                _reveal(_courseKey);
-              }),
+          Reveal(
+            index: 3,
+            child: _Step(
+              title: 'Форма обучения',
+              choices: [
+                for (final f in index.forms)
+                  _Choice(
+                    f.title,
+                    selected: f == form,
+                    onTap: () {
+                      setState(() {
+                        _form = f;
+                        _course = null;
+                        _group = null;
+                        _subgroup = null;
+                      });
+                      _reveal(_courseKey);
+                    },
+                  ),
+              ],
+            ),
+          ),
+          if (form != null)
+            _Step(
+              key: _courseKey,
+              title: 'Курс',
+              choices: [
+                for (final c in ({for (final g in form.groups) g.course}.toList()..sort()))
+                  _Choice(
+                    '$c курс',
+                    selected: c == course,
+                    onTap: () {
+                      setState(() {
+                        _course = c;
+                        _group = null;
+                        _subgroup = null;
+                      });
+                      _reveal(_groupKey);
+                    },
+                  ),
+              ],
+            ),
+          if (form != null && course != null)
+            _Step(
+              key: _groupKey,
+              title: 'Группа',
+              choices: [
+                for (final g in form.groups.where((g) => g.course == course))
+                  _Choice(
+                    g.title,
+                    selected: g == group,
+                    onTap: () {
+                      setState(() {
+                        _group = g;
+                        _subgroup = g.subgroups.length == 1 ? 1 : null;
+                      });
+                      if (g.subgroups.length == 1) _afterSubgroup(g);
+                      _reveal(g.subgroups.length == 1 ? _peKey : _subgroupKey);
+                    },
+                  ),
+              ],
+            ),
+          if (group != null && group.subgroups.length > 1)
+            _Step(
+              key: _subgroupKey,
+              title: 'Подгруппа',
+              hint: 'Подгруппа 1 — левый столбец группы в таблице расписания.',
+              choices: [
+                for (final s in group.subgroups)
+                  _Choice(
+                    s.label,
+                    selected: s.n == _subgroup,
+                    onTap: () {
+                      setState(() => _subgroup = s.n);
+                      _afterSubgroup(group);
+                      _reveal(_peKey);
+                    },
+                  ),
+              ],
+            ),
+          if (group != null && group.hasGenderedPe && _subgroup != null)
+            _Step(
+              key: _peKey,
+              title: 'Физкультура',
+              hint: 'У вашей группы физкультура отдельно у юношей и у девушек.',
+              choices: [for (final p in PeChoice.values) _Choice(p.title, selected: false, onTap: () => _finish(p))],
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Welcome extends StatelessWidget {
+  const _Welcome();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final compact = MediaQuery.textScalerOf(context).scale(16) > 22 || MediaQuery.sizeOf(context).height < 700;
+    return Column(
+      children: [
+        Illustration(IllustrationKind.welcome, width: compact ? 144 : 224),
+        const SizedBox(height: Gap.sm),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const BrandMark(size: 48),
+            const SizedBox(width: Gap.sm),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'UniGraf',
+                  style: (compact ? theme.textTheme.headlineMedium : theme.textTheme.displaySmall)?.copyWith(
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-        if (form != null)
-          _Step(
-            key: _courseKey,
-            title: 'Курс',
-            choices: [
-              for (final c in ({for (final g in form.groups) g.course}.toList()..sort()))
-                _Choice('$c курс', selected: c == course, onTap: () {
-                  setState(() {
-                    _course = c;
-                    _group = null;
-                    _subgroup = null;
-                  });
-                  _reveal(_groupKey);
-                }),
-            ],
+        const SizedBox(height: Gap.md),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(
+            'Расписание всего института в телефоне: пары, аудитории, домашка и напоминания. Без регистрации.',
+            textAlign: TextAlign.center,
+            style: (compact ? theme.textTheme.bodyMedium : theme.textTheme.bodyLarge)?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
           ),
-        if (form != null && course != null)
-          _Step(
-            key: _groupKey,
-            title: 'Группа',
-            choices: [
-              for (final g in form.groups.where((g) => g.course == course))
-                _Choice(g.title, selected: g == group, onTap: () {
-                  setState(() {
-                    _group = g;
-                    _subgroup = g.subgroups.length == 1 ? 1 : null;
-                  });
-                  if (g.subgroups.length == 1) _afterSubgroup(g);
-                  _reveal(g.subgroups.length == 1 ? _peKey : _subgroupKey);
-                }),
-            ],
-          ),
-        if (group != null && group.subgroups.length > 1)
-          _Step(
-            key: _subgroupKey,
-            title: 'Подгруппа',
-            hint: 'Подгруппа 1 — левый столбец группы в таблице расписания.',
-            choices: [
-              for (final s in group.subgroups)
-                _Choice(s.label, selected: s.n == _subgroup, onTap: () {
-                  setState(() => _subgroup = s.n);
-                  _afterSubgroup(group);
-                  _reveal(_peKey);
-                }),
-            ],
-          ),
-        if (group != null && group.hasGenderedPe && _subgroup != null)
-          _Step(
-            key: _peKey,
-            title: 'Физкультура',
-            hint: 'У вашей группы физкультура отдельно у юношей и у девушек.',
-            choices: [
-              for (final p in PeChoice.values) _Choice(p.title, selected: false, onTap: () => _finish(p)),
-            ],
-          ),
-        ],
+        ),
       ],
     );
   }
@@ -230,40 +288,54 @@ class _Step extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(Gap.lg),
-        decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(Radii.lg)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title.toUpperCase(), style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.2)),
-            const SizedBox(height: Gap.md),
-            Wrap(
-              spacing: Gap.sm,
-              runSpacing: Gap.sm,
-              children: [
-                for (final c in choices)
-                  ChoiceChip(
-                    label: Text(c.label),
-                    selected: c.selected,
-                    onSelected: (_) => c.onTap(),
-                    materialTapTargetSize: MaterialTapTargetSize.padded,
-                    showCheckmark: false,
-                    padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: Gap.sm),
-                  ),
-              ],
-            ),
-            if (hint != null)
-              Padding(
-                padding: const EdgeInsets.only(top: Gap.md),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(Icons.info_outline_rounded, size: 16, color: scheme.onSurfaceVariant),
-                  const SizedBox(width: Gap.sm),
-                  Expanded(child: Text(hint!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant))),
-                ]),
+      child: SurfaceCard(
+        child: Padding(
+          padding: const EdgeInsets.all(Gap.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.2),
               ),
-          ],
+              const SizedBox(height: Gap.md),
+              Wrap(
+                spacing: Gap.sm,
+                runSpacing: Gap.sm,
+                children: [
+                  for (final c in choices)
+                    ChoiceChip(
+                      label: Text(c.label),
+                      side: BorderSide.none,
+                      backgroundColor: scheme.surfaceContainer,
+                      selectedColor: scheme.primary,
+                      labelStyle: theme.textTheme.labelLarge?.copyWith(
+                        color: c.selected ? scheme.onPrimary : scheme.onSurface,
+                      ),
+                      selected: c.selected,
+                      onSelected: (_) => c.onTap(),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      showCheckmark: false,
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: Gap.sm),
+                    ),
+                ],
+              ),
+              if (hint != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.md),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 16, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(
+                        child: Text(hint!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

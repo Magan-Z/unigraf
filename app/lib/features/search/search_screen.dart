@@ -9,13 +9,15 @@ import '../../core/bells.dart';
 import '../../core/formatting.dart';
 import '../../domain/models.dart';
 import '../../domain/search.dart';
-import '../../theme/app_theme.dart' show roomTextStyle;
+import '../../theme/subject_palette.dart';
 import '../../theme/tokens.dart';
 import '../common/empty_state.dart';
 import '../common/illustrations.dart';
 import '../common/lesson_widgets.dart';
 import '../common/reveal.dart';
+import '../common/room_plate.dart';
 import '../common/sliding_segments.dart';
+import '../common/surface_card.dart';
 
 enum _Mode { teacher, room, group }
 
@@ -48,34 +50,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     return all.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(
-        child: Text(
-          'Не удалось прочитать расписания:\n$e',
-          textAlign: TextAlign.center,
-        ),
-      ),
+      error: (e, _) => Center(child: Text('Не удалось прочитать расписания:\n$e', textAlign: TextAlign.center)),
       data: (schedules) {
         if (index == null) return const SizedBox();
         final day = today.add(Duration(days: _dayOffset));
-        final dayLessons = campusLessons(
-          day,
-          index,
-          schedules,
-          forcedWeek: ref.watch(settingsProvider).forcedWeek,
-        );
+        final dayLessons = campusLessons(day, index, schedules, forcedWeek: ref.watch(settingsProvider).forcedWeek);
 
         return ListView(
           padding: EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, Gap.xl + MediaQuery.paddingOf(context).bottom),
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
-              child: Text(
-                'Поиск',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
+              child: Text('Поиск', style: Theme.of(context).textTheme.headlineMedium),
             ),
             const SizedBox(height: 12),
             SlidingSegments<_Mode>(
+              proportional: true,
               segments: const [
                 Segment(_Mode.teacher, 'Преподаватель'),
                 Segment(_Mode.room, 'Аудитория'),
@@ -87,20 +77,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             const SizedBox(height: 12),
             if (_mode == _Mode.room) ...[
               SlidingSegments<_RoomMode>(
-                segments: const [
-                  Segment(_RoomMode.lessons, 'Пары в аудитории'),
-                  Segment(_RoomMode.free, 'Свободные'),
-                ],
+                segments: const [Segment(_RoomMode.lessons, 'Пары в аудитории'), Segment(_RoomMode.free, 'Свободные')],
                 selected: _roomMode,
                 onChanged: (m) => setState(() => _roomMode = m),
               ),
               const SizedBox(height: 12),
             ],
-            _DayChips(
-              today: today,
-              selected: _dayOffset,
-              onSelected: (i) => setState(() => _dayOffset = i),
-            ),
+            _DayChips(today: today, selected: _dayOffset, onSelected: (i) => setState(() => _dayOffset = i)),
             const SizedBox(height: 12),
             // Ключ по режиму: при переключении содержимое появляется заново (волной), а не «щёлкает» на месте
             KeyedSubtree(
@@ -108,15 +91,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: switch (_mode) {
-                  _Mode.teacher => _teacherView(
-                    schedules,
-                    index,
-                    dayLessons,
-                    day,
-                  ),
-                  _Mode.room => _roomMode == _RoomMode.lessons
-                      ? _roomView(schedules, index, dayLessons)
-                      : _freeView(schedules, index, dayLessons),
+                  _Mode.teacher => _teacherView(schedules, index, dayLessons, day),
+                  _Mode.room =>
+                    _roomMode == _RoomMode.lessons
+                        ? _roomView(schedules, index, dayLessons)
+                        : _freeView(schedules, index, dayLessons),
                   _Mode.group => _groupView(schedules, index, day),
                 },
               ),
@@ -138,9 +117,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final directory = index.teachers;
     final names = teacherNames(schedules, directory: directory);
     final teacher = _teacher;
-    final lessons = teacher == null
-        ? <CampusLesson>[]
-        : lessonsOfTeacher(teacher, dayLessons);
+    final lessons = teacher == null ? <CampusLesson>[] : lessonsOfTeacher(teacher, dayLessons);
     final now = ref.watch(nowProvider).value ?? ref.read(clockProvider).now();
 
     return [
@@ -156,18 +133,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       const SizedBox(height: 12),
       if (teacher == null)
-        const Reveal(
+        const EmptyState(
           index: 1,
-          child: _SearchHint(
-            illustration: IllustrationKind.searchTeacher,
-            title: 'Найдите преподавателя',
-            text:
-                'Введите фамилию: покажем, где он сейчас и какие у него пары.',
-          ),
+          illustration: IllustrationKind.searchTeacher,
+          title: 'Найдите преподавателя',
+          subtitle: 'Введите фамилию: покажем, где он сейчас и какие у него пары.',
         )
       else ...[
-        if (_dayOffset == 0)
-          Reveal(index: 1, child: _teacherNow(lessons, index, now)),
+        if (_dayOffset == 0) Reveal(index: 1, child: _teacherNow(lessons, index, now)),
         _LessonList(
           lessons: lessons,
           index: index,
@@ -179,24 +152,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     ];
   }
 
-  Widget _teacherNow(
-    List<CampusLesson> lessons,
-    ScheduleIndex index,
-    DateTime now,
-  ) {
+  Widget _teacherNow(List<CampusLesson> lessons, ScheduleIndex index, DateTime now) {
     var status = 'Сейчас занятий нет';
     var live = false;
     for (final l in lessons) {
       final (start, end) = pairTimes(moscowToday(now), l.pair, index.bells);
       if (!now.isBefore(start) && now.isBefore(end)) {
-        status =
-            'Сейчас ведёт: ${l.subject}${l.room != null ? ' · ${l.room}' : ''}';
+        status = 'Сейчас ведёт: ${l.subject}${l.room != null ? ' · ${l.room}' : ''}';
         live = true;
         break;
       }
       if (start.isAfter(now)) {
-        status =
-            'Следующая пара в ${moscowTimeText(start)}${l.room != null ? ' · ${l.room}' : ''}';
+        status = 'Следующая пара в ${moscowTimeText(start)}${l.room != null ? ' · ${l.room}' : ''}';
         break;
       }
     }
@@ -208,18 +175,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   // ---------- аудитория ----------
 
-  List<Widget> _roomView(
-    List<GroupSchedule> schedules,
-    ScheduleIndex index,
-    List<CampusLesson> dayLessons,
-  ) {
+  List<Widget> _roomView(List<GroupSchedule> schedules, ScheduleIndex index, List<CampusLesson> dayLessons) {
     final room = _room;
     return [
       Reveal(
         index: 0,
         child: _Autocomplete(
           key: const ValueKey('room'),
-          label: 'Номер аудитории, например 2-05',
+          label: 'Номер аудитории',
           initialText: room,
           options: allRooms(schedules),
           onSelected: (v) => setState(() => _room = v),
@@ -227,14 +190,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       const SizedBox(height: 12),
       if (room == null)
-        const Reveal(
+        const EmptyState(
           index: 1,
-          child: _SearchHint(
-            illustration: IllustrationKind.searchRoom,
-            title: 'Пары в аудитории',
-            text:
-                'Введите номер, например 2-05: покажем, какие пары в ней проходят. Нужна свободная аудитория — выберите «Свободные».',
-          ),
+          illustration: IllustrationKind.searchRoom,
+          title: 'Пары в аудитории',
+          subtitle: 'Введите номер, например 2-05: покажем, какие пары в ней проходят. Нужна свободная аудитория — выберите «Свободные».',
         )
       else
         _LessonList(
@@ -268,7 +228,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         index: 0,
         child: _Autocomplete(
           key: ValueKey('group-$_groupField'),
-          label: 'Группа, например 1 БИ-25',
+          label: MediaQuery.textScalerOf(context).scale(16) > 22 ? 'Название группы' : 'Группа, например 1 БИ-25',
           initialText: schedule?.title,
           options: [for (final g in infos) g.title],
           matches: groupMatches,
@@ -282,44 +242,57 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           index: 1,
           child: Text(
             'Введите название группы или выберите её ниже: покажем расписание на выбранный день.',
-            style: theme.textTheme.bodyMedium,
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ),
         for (final form in index.forms) ...[
           Padding(
             padding: const EdgeInsets.only(top: 20, bottom: 4),
-            child: Text(form.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            child: Text(form.title, style: theme.textTheme.titleMedium),
           ),
           for (final course in ({for (final g in form.groups) g.course}.toList()..sort()))
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 64,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text('$course курс', style: theme.textTheme.bodySmall),
-                    ),
-                  ),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
+              child: Builder(
+                builder: (context) {
+                  final label = Text('$course курс', style: theme.textTheme.bodySmall);
+                  final groups = Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final g in form.groups.where((g) => g.course == course))
+                        ActionChip(
+                          label: Text(g.title),
+                          backgroundColor: cardColor(theme.colorScheme),
+                          side: BorderSide.none,
+                          onPressed: () {
+                            pick(g.title);
+                            setState(() => _groupField++);
+                          },
+                        ),
+                    ],
+                  );
+                  if (MediaQuery.textScalerOf(context).scale(16) > 22) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final g in form.groups.where((g) => g.course == course))
-                          ActionChip(
-                            label: Text(g.title),
-                            onPressed: () {
-                              pick(g.title);
-                              setState(() => _groupField++);
-                            },
-                          ),
+                        label,
+                        const SizedBox(height: Gap.sm),
+                        groups,
                       ],
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 64,
+                        child: Padding(padding: const EdgeInsets.only(top: 10), child: label),
+                      ),
+                      Expanded(child: groups),
+                    ],
+                  );
+                },
               ),
             ),
         ],
@@ -331,7 +304,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final (n, label) in [(null, 'Обе подгруппы'), for (final s in schedule.subgroups) (s.n, s.label)])
+                  for (final (n, label) in [
+                    (null, 'Обе подгруппы'),
+                    for (final s in schedule.subgroups) (s.n, s.label),
+                  ])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
@@ -362,24 +338,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           showGroups: false,
         ),
         const SizedBox(height: 4),
-        Text(
-          'Официальное расписание группы, без правок старосты и личных правок.',
-          style: theme.textTheme.bodySmall,
-        ),
+        Text('Официальное расписание группы, без правок старосты и личных правок.', style: theme.textTheme.bodySmall),
       ],
     ];
   }
 
   // ---------- свободные аудитории ----------
 
-  List<Widget> _freeView(
-    List<GroupSchedule> schedules,
-    ScheduleIndex index,
-    List<CampusLesson> dayLessons,
-  ) {
+  List<Widget> _freeView(List<GroupSchedule> schedules, ScheduleIndex index, List<CampusLesson> dayLessons) {
     final free = freeRooms(_pair, dayLessons, allRooms(schedules));
     final theme = Theme.of(context);
     final bell = index.bells[_pair - 1];
+    final scheme = theme.colorScheme;
+    final tone = SubjectTone(
+      accent: scheme.primary,
+      container: scheme.primaryContainer,
+      strong: scheme.onPrimaryContainer,
+      onContainer: scheme.onPrimaryContainer,
+    );
     // По этажам: первая цифра номера аудитории («3-14» — 3 этаж)
     final byFloor = <String, List<String>>{};
     for (final r in free) {
@@ -390,9 +366,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       Reveal(
         index: 0,
         child: SlidingSegments<int>(
-          segments: [
-            for (var p = 1; p <= index.bells.length; p++) Segment(p, '$p пара'),
-          ],
+          segments: [for (var p = 1; p <= index.bells.length; p++) Segment(p, '$p пара')],
           selected: _pair,
           onChanged: (p) => setState(() => _pair = p),
         ),
@@ -405,8 +379,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             children: [
               TextSpan(text: '${bell.startText}–${bell.endText} · свободно '),
               TextSpan(
-                text:
-                    '${free.length} ${plural(free.length, 'аудитория', 'аудитории', 'аудиторий')}',
+                text: '${free.length} ${plural(free.length, 'аудитория', 'аудитории', 'аудиторий')}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ],
@@ -414,51 +387,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           style: theme.textTheme.bodyMedium,
         ),
       ),
-      for (final (i, entry) in byFloor.entries.indexed) ...[
+      for (final (i, entry) in byFloor.entries.indexed)
         Padding(
-          padding: const EdgeInsets.only(top: 16, bottom: 8),
-          child: Text(
-            '${entry.key} этаж',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+          padding: const EdgeInsets.only(top: Gap.md),
+          child: Reveal(
+            key: ValueKey('floor-${entry.key}-$_pair-$_dayOffset'),
+            index: i + 2,
+            child: SurfaceCard(
+              child: Padding(
+                padding: const EdgeInsets.all(Gap.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${entry.key} этаж', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: Gap.md),
+                    Wrap(
+                      spacing: Gap.sm,
+                      runSpacing: Gap.sm,
+                      children: [for (final room in entry.value) RoomPlate(room: room, tone: tone, size: 18)],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-        Reveal(
-          // ключ с парой и днём: при смене пары таблички появляются заново
-          key: ValueKey('floor-${entry.key}-$_pair-$_dayOffset'),
-          index: i + 2,
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [for (final r in entry.value) _RoomTag(r)],
-          ),
-        ),
-      ],
       const SizedBox(height: 12),
       Text(
         'Свободной считается аудитория, в которой по расписанию нет занятий. Её могли занять без расписания — уточняйте.',
         style: theme.textTheme.bodySmall,
       ),
     ];
-  }
-}
-
-/// Подсказка, пока ничего не выбрано: тот же вид, что у пустого дня на «Сегодня» (рисунок, заголовок, пояснение), по центру свободного места.
-class _SearchHint extends StatelessWidget {
-  const _SearchHint({required this.illustration, required this.title, required this.text});
-  final IllustrationKind illustration;
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    // место под полем поиска и до нижней панели (≈ 360 dp занято сверху и снизу)
-    final height = (MediaQuery.sizeOf(context).height - 360).clamp(300.0, 640.0);
-    return SizedBox(
-      height: height,
-      child: EmptyState(illustration: illustration, title: title, subtitle: text),
-    );
   }
 }
 
@@ -472,72 +431,43 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.md),
-      decoration: BoxDecoration(
-        color: live ? scheme.tertiaryContainer : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(Radii.md),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: live ? scheme.tertiary : scheme.outline,
-              shape: BoxShape.circle,
+    return SurfaceCard(
+      color: live ? scheme.tertiaryContainer : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.md),
+        child: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: live ? scheme.tertiary : scheme.outline, shape: BoxShape.circle),
             ),
-          ),
-          const SizedBox(width: Gap.md),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: live ? scheme.onTertiaryContainer : scheme.onSurface,
+            const SizedBox(width: Gap.md),
+            Expanded(
+              child: Text(
+                text,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: live ? scheme.onTertiaryContainer : scheme.onSurface,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Номер свободной аудитории: маленькая «табличка», как на двери.
-class _RoomTag extends StatelessWidget {
-  const _RoomTag(this.room);
-  final String room;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.sm),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.sm),
-        border: Border.all(
-          color: scheme.primary.withValues(alpha: 0.55),
-          width: 1.5,
+          ],
         ),
       ),
-      child: Text(room, style: roomTextStyle(16, color: scheme.onSurface)),
     );
   }
 }
 
 class _DayChips extends StatelessWidget {
-  const _DayChips({
-    required this.today,
-    required this.selected,
-    required this.onSelected,
-  });
+  const _DayChips({required this.today, required this.selected, required this.onSelected});
   final DateTime today;
   final int selected;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -554,6 +484,10 @@ class _DayChips extends StatelessWidget {
                       ? 'Завтра'
                       : '${weekdayShort[today.add(Duration(days: i)).weekday]} ${today.add(Duration(days: i)).day}',
                 ),
+                side: BorderSide.none,
+                backgroundColor: scheme.surfaceContainer,
+                labelStyle: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: selected == i ? scheme.onPrimaryContainer : scheme.onSurface),
                 selected: selected == i,
                 onSelected: (_) => onSelected(i),
               ),
@@ -607,7 +541,7 @@ class _Autocomplete extends StatelessWidget {
             child: Material(
               elevation: 4,
               shadowColor: Colors.black54,
-              color: scheme.surfaceContainerHigh,
+              color: cardColor(scheme),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
               clipBehavior: Clip.antiAlias,
               child: ConstrainedBox(
@@ -639,13 +573,21 @@ class _Autocomplete extends StatelessWidget {
             ),
           ),
         ),
-        fieldViewBuilder: (context, controller, focus, submit) => TextField(
-          controller: controller,
-          focusNode: focus,
-          decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.search),
+        fieldViewBuilder: (context, controller, focus, submit) => DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radii.md), boxShadow: cardShadow(scheme)),
+          child: TextField(
+            controller: controller,
+            focusNode: focus,
+            decoration: InputDecoration(
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+              fillColor: cardColor(scheme),
+              labelStyle: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(Radii.md),
+                borderSide: BorderSide.none,
+              ),
+              prefixIcon: Icon(Icons.search_rounded, color: scheme.primary),
+            ),
           ),
         ),
       ),
@@ -676,43 +618,26 @@ class _LessonList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (lessons.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: Gap.lg),
-        child: Row(
-          children: [
-            Icon(
-              Icons.event_available_rounded,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: Gap.sm),
-            Flexible(
-              child: Text(
-                emptyText,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-            ),
-          ],
-        ),
+      return EmptyState(
+        key: ValueKey(replayKey),
+        illustration: IllustrationKind.nothingFound,
+        title: emptyText,
+        index: 1,
       );
     }
     return Column(
       children: [
         for (final (i, l) in lessons.indexed)
           Reveal(
-            key: ValueKey(
-              '$replayKey-${l.pair}-${l.subject}-${l.teacher}-${l.room}-${l.note}-${l.groups.join(',')}',
-            ),
+            key: ValueKey('$replayKey-${l.pair}-${l.subject}-${l.teacher}-${l.room}-${l.note}-${l.groups.join(',')}'),
             index: i + 2,
             child: Padding(
               padding: const EdgeInsets.only(bottom: Gap.md),
               child: LessonTile(
-                timeLabel:
-                    '${index.bells[l.pair - 1].startText}–${index.bells[l.pair - 1].endText} · ${l.pair} пара',
+                timeLabel: '${index.bells[l.pair - 1].startText}–${index.bells[l.pair - 1].endText} · ${l.pair} пара',
                 subject: l.subject,
                 kind: l.kind,
-                teacher: l.teacher == null
-                    ? null
-                    : teacherFullName(l.teacher!, directory),
+                teacher: l.teacher == null ? null : teacherFullName(l.teacher!, directory),
                 room: l.room,
                 footer: showGroups ? l.groups.join(', ') : l.note,
               ),
