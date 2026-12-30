@@ -91,10 +91,13 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
         error: (e, _) => EmptyState(icon: Icons.error_outline_rounded, title: 'Не удалось прочитать ДЗ', subtitle: '$e'),
         data: (items) {
           if (items.isEmpty && !anyTab) {
-            return const EmptyState(
-              illustration: IllustrationKind.noHomework,
-              title: 'Домашки нет',
-              subtitle: 'Задание можно добавить кнопкой «Добавить ДЗ» или нажатием на пару на экране «Сегодня».',
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+              child: const EmptyState(
+                illustration: IllustrationKind.noHomework,
+                title: 'Домашки нет',
+                subtitle: 'Задание можно добавить кнопкой «Добавить ДЗ» или нажатием на пару на экране «Сегодня».',
+              ),
             );
           }
 
@@ -241,7 +244,7 @@ class _GroupHomeworkTile extends ConsumerWidget {
       text: row.text,
       due: 'к ${dateText(row.dueDate)}${row.kind == null ? '' : ' · ${row.kind!.title.toLowerCase()}'}',
       done: done,
-      onToggle: () => marks.toggle(row.id),
+      onToggle: () => marks.setDone(row.id, !done),
       tags: [
         HomeworkTag(
           fromTeacher ? 'от преподавателя${row.author == null ? '' : ': ${teacherFullName(row.author!, teachers)}'}' : 'от старосты',

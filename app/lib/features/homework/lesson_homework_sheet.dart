@@ -31,7 +31,7 @@ class _LessonHomeworkSheet extends ConsumerWidget {
   Future<void> _setDone(WidgetRef ref, HomeworkItem item, bool done) async {
     if (item.done == done) return;
     if (item.sharedId != null) {
-      await ref.read(groupHomeworkDoneProvider.notifier).toggle(item.sharedId!);
+      await ref.read(groupHomeworkDoneProvider.notifier).setDone(item.sharedId!, done);
     } else if (item.id != null) {
       await ref.read(homeworkRepositoryProvider).setDone(item.id!, done);
       ref.invalidate(homeworkProvider);

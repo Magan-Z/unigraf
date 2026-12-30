@@ -136,7 +136,8 @@ class _RailState extends State<_Rail> with TickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: _RailPainter(widget.look, _fill, _ping));
+  // Отдельный слой: пока дорожка закрашивается, карточка рядом не перерисовывается
+  Widget build(BuildContext context) => RepaintBoundary(child: CustomPaint(painter: _RailPainter(widget.look, _fill, _ping), child: const SizedBox.expand()));
 }
 
 class _RailPainter extends CustomPainter {

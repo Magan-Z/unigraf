@@ -101,7 +101,7 @@ class SettingsScreen extends ConsumerWidget {
               : notifyDenied
                   ? 'не разрешены'
                   : settings.notifyBeforeMin == 0
-                      ? 'выключены'
+                      ? (settings.eveningHomeworkReminder ? 'только о ДЗ' : 'выключены')
                       : 'за ${settings.notifyBeforeMin} мин',
           onTap: () => open(const NotificationsPage()),
         ),

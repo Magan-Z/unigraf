@@ -489,11 +489,11 @@ class _LessonRow extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.lg, 12, Gap.lg, 12),
             // Приглушается только содержимое (прошедшие дни), а не фон карточки: иначе карточка выглядит двухцветной.
-            // Поверх кладётся полупрозрачный цвет самой карточки: на вид то же, что Opacity 0.6, но без отдельного слоя
+            // Поверх кладётся полупрозрачный цвет самой карточки: на вид то же, что Opacity 0.7, но без отдельного слоя
             // на каждую строку (в браузере такие слои тормозили прокрутку)
             child: DecoratedBox(
               position: DecorationPosition.foreground,
-              decoration: BoxDecoration(color: dimmed ? bg.withValues(alpha: 0.4) : null),
+              decoration: BoxDecoration(color: dimmed ? bg.withValues(alpha: 0.3) : null),
               child: LayoutBuilder(builder: (context, box) {
                 final timeCap = box.maxWidth.isFinite ? (box.maxWidth * 0.3).clamp(50.0, 140.0) : 140.0;
                 return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [

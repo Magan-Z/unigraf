@@ -30,15 +30,18 @@ class TeacherHomeworkScreen extends ConsumerWidget {
     final serverOn = ref.watch(sharedApiProvider) != null;
 
     if (session == null || !serverOn) {
-      return EmptyState(
-        illustration: IllustrationKind.groupHomework,
-        title: 'Домашка студентам',
-        subtitle: serverOn
-            ? 'Чтобы отправлять задания студентам ваших групп, введите код преподавателя. Код выдаёт автор приложения: напишите ему на unigraf95@gmail.com.'
-            : 'Отправка ДЗ студентам сейчас недоступна: сервер не подключён.',
-        action: serverOn
-            ? FilledButton.icon(onPressed: () => showTeacherCodeDialog(context), icon: const Icon(Icons.vpn_key_rounded), label: const Text('Ввести код'))
-            : null,
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom), // не под стеклянной панелью
+        child: EmptyState(
+          illustration: IllustrationKind.groupHomework,
+          title: 'Домашка студентам',
+          subtitle: serverOn
+              ? 'Чтобы отправлять задания студентам ваших групп, введите код преподавателя. Код выдаёт автор приложения: напишите ему на unigraf95@gmail.com.'
+              : 'Отправка ДЗ студентам сейчас недоступна: сервер не подключён.',
+          action: serverOn
+              ? FilledButton.icon(onPressed: () => showTeacherCodeDialog(context), icon: const Icon(Icons.vpn_key_rounded), label: const Text('Ввести код'))
+              : null,
+        ),
       );
     }
 

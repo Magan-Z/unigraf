@@ -34,9 +34,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fakes.dart';
 
-Future<void> _start(WidgetTester tester, {Map<String, Object> prefs = const {}, DateTime? now, FakeGateway? gateway, List extraOverrides = const [], SharedApi? sharedApi, AssetBundle? assets}) async {
+Future<void> _start(WidgetTester tester, {Map<String, Object> prefs = const {}, DateTime? now, FakeGateway? gateway, List extraOverrides = const [], SharedApi? sharedApi, AssetBundle? assets, Size screen = const Size(900, 2600)}) async {
   // Высокий «экран», чтобы весь список строился сразу (ListView строит только видимое)
-  tester.view.physicalSize = const Size(900, 2600);
+  tester.view.physicalSize = screen;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
@@ -172,6 +172,43 @@ void main() {
     await _settle(tester);
     expect(find.textContaining('среда, 7 октября'), findsOneWidget);
     expect(find.text('Идёт сейчас'), findsOneWidget);
+  });
+
+  testWidgets('Перелёт к дню прервали: плашка, дата и пары показывают один и тот же день', (tester) async {
+    await _start(tester, prefs: profile);
+    String day() => tester.widget<Text>(find.textContaining(RegExp(r', \d+ октября$')).first).data!;
+
+    // Быстро передумали: сначала воскресенье, сразу за ним суббота
+    await tester.tap(find.bySemanticsLabel(RegExp('^Воскресенье, 11 октября')));
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Суббота, 10 октября')));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Идёт сейчас'), findsNothing); // пар среды на экране нет
+    await _settle(tester);
+    expect(day(), startsWith('суббота'));
+
+    // Расписание обновилось посреди перелёта: ошибки нет, день открыт
+    final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Среда, 7 октября')));
+    await tester.pump(const Duration(milliseconds: 48));
+    container.invalidate(groupSharedProvider);
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(day(), startsWith('среда'));
+    expect(find.text('Идёт сейчас'), findsOneWidget);
+  });
+
+  testWidgets('Маленький экран: день открывается на текущей паре, а не выше неё', (tester) async {
+    await _start(tester, prefs: profile, now: DateTime.utc(2026, 10, 5, 12, 30), screen: const Size(320, 640)); // понедельник, 15:30
+    final card = tester.getRect(find.text('Идёт сейчас'));
+    expect(card.top, greaterThan(150));
+    expect(card.bottom, lessThan(560)); // выше нижней панели
+  });
+
+  testWidgets('Настройки: включено только вечернее напоминание — так и написано', (tester) async {
+    await _start(tester, prefs: {...profile, 'notifyBeforeMin': 0, 'eveningHomeworkReminder': true});
+    await _openSettings(tester);
+    expect(find.text('только о ДЗ'), findsOneWidget);
   });
 
   testWidgets('«Неделя»: 1 неделя содержит кураторский час, 2 неделя — нет', (tester) async {

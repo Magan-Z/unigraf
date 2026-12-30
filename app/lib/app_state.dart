@@ -485,11 +485,10 @@ class GroupHomeworkDoneNotifier extends Notifier<Set<String>> {
   @override
   Set<String> build() => (ref.watch(sharedPreferencesProvider).getStringList('groupHomeworkDone') ?? const []).toSet();
 
-  Future<void> toggle(String id) async {
-    final next = {...state};
-    next.contains(id) ? next.remove(id) : next.add(id);
-    await _prefs.setStringList('groupHomeworkDone', next.toList());
-    state = next;
+  /// Именно «сделано» или «не сделано», а не «наоборот»: два быстрых нажатия не отменяют друг друга.
+  Future<void> setDone(String id, bool done) async {
+    state = done ? {...state, id} : ({...state}..remove(id));
+    await _prefs.setStringList('groupHomeworkDone', state.toList());
   }
 }
 

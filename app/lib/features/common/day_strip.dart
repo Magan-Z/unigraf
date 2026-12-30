@@ -133,6 +133,7 @@ class _DayCell extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
+      onTap: onTap,
       label: '${weekdayTitles[day.weekday]}, ${dateText(day)}${isToday ? ', сегодня' : ''}, '
           '${count == 0 ? 'пар нет' : '$count ${plural(count, 'пара', 'пары', 'пар')}'}',
       child: ExcludeSemantics(
@@ -166,7 +167,9 @@ class _DayCell extends StatelessWidget {
   /// Число дня. Плашка общая на всю неделю, но каждая ячейка рисует только свой кусочек: сдвиг считается от [position].
   /// Под плашкой лежит вторая, светлая копия числа: оно меняет цвет ровно там, где плашка его накрыла.
   Widget _number(ColorScheme scheme, ThemeData theme) {
-    Widget number(Color color) => Center(child: Text('${day.day}', style: theme.textTheme.titleMedium?.copyWith(color: color)));
+    Widget number(Color color) => Center(
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text('${day.day}', maxLines: 1, softWrap: false, style: theme.textTheme.titleMedium?.copyWith(color: color))),
+        );
     final plain = number(isToday ? scheme.primary : scheme.onSurface);
     final covered = ColoredBox(color: scheme.primary, child: number(scheme.onPrimary));
     return SizedBox(

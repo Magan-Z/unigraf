@@ -36,7 +36,7 @@ class KindBadge extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.quiz_rounded, size: 15, color: scheme.onError),
           const SizedBox(width: Gap.xs),
-          Text(kind.title, style: theme.textTheme.labelMedium?.copyWith(color: scheme.onError, fontWeight: FontWeight.w700)),
+          Flexible(child: Text(kind.title, style: theme.textTheme.labelMedium?.copyWith(color: scheme.onError, fontWeight: FontWeight.w700))),
         ]),
       );
     }
@@ -218,7 +218,7 @@ class LessonTile extends ConsumerWidget {
         child: AnimatedContainer(
           duration: Motion.of(context, Motion.base),
           foregroundDecoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: dimmed ? 0.45 : 0),
+            color: scheme.surface.withValues(alpha: dimmed ? 0.3 : 0),
             borderRadius: BorderRadius.circular(Radii.lg + 2),
           ),
           child: PressScale(child: note != null ? _AttentionGlow(color: scheme.tertiary, radius: Radii.lg + 2, child: card) : card),

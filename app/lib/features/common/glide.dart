@@ -57,12 +57,19 @@ class _RenderGlide extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _controller.addListener(markNeedsPaint);
+    _controller.addStatusListener(_onStatus);
   }
 
   @override
   void detach() {
     _controller.removeListener(markNeedsPaint);
+    _controller.removeStatusListener(_onStatus);
     super.detach();
+  }
+
+  // Доехали: скринридеру нужно новое место карточки
+  void _onStatus(AnimationStatus status) {
+    if (!status.isAnimating) markNeedsSemanticsUpdate();
   }
 
   @override
@@ -88,6 +95,14 @@ class _RenderGlide extends RenderProxyBox {
     _controller.value = from;
     _controller.animateWith(SpringSimulation(kGlideSpring, from, 0, velocity, snapToEnd: true));
   }
+
+  // Нажатие достаётся той карточке, которую человек видит под пальцем, даже если она ещё едет
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => result.addWithPaintOffset(
+        offset: Offset(0, _shift),
+        position: position,
+        hitTest: (result, position) => super.hitTest(result, position: position),
+      );
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(0, _shift, 0, 1);

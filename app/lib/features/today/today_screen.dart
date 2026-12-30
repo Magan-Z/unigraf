@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app_state.dart';
@@ -59,6 +60,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
   /// поэтому дни между ними не мелькают и не строятся зря.
   (int, int)? _standIn; // (страница, чей день на ней показать)
 
+  /// При первом показе сегодняшний день открывается на текущей паре, если она не поместилась на экран.
+  bool _focusPending = true;
+  bool _takeFocus() {
+    final first = _focusPending;
+    _focusPending = false;
+    return first;
+  }
+
   /// Уже построенные страницы дней: при листании меняется только шапка, а сами дни заново не собираются.
   final Map<int, Widget> _pages = {};
   (DateTime, DateTime, MySchedule)? _pagesFor;
@@ -68,7 +77,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
     if (_pagesFor != key || _pages.length > 12) _pages.clear();
     _pagesFor = key;
     final shown = _standIn?.$1 == page ? _standIn!.$2 : page;
-    return _pages[shown] ??= _DayPage(day: _dayFor(shown), today: today, now: now, data: data);
+    return _pages[shown] ??= _DayPage(day: _dayFor(shown), today: today, now: now, data: data, takeFocus: _takeFocus);
   }
 
   @override
@@ -101,6 +110,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
     springTo(_pill, target.toDouble());
     final from = _page;
     setState(() {
+      _standIn = null; // перелёт поверх перелёта: прежняя копия дня больше не нужна
       if ((target - from).abs() > 1) {
         final near = target > from ? target - 1 : target + 1;
         _standIn = (near, from);
@@ -111,10 +121,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
     });
     await _controller.animateToPage(target, duration: const Duration(milliseconds: 420), curve: kEaseOutExpo);
     if (!mounted || flight != _flight) return;
+    // Перелёт могли остановить пальцем: день и плашка — там, где остановились
+    final page = _controller.hasClients ? _controller.page! : target.toDouble();
+    if (page != target) springTo(_pill, page);
     setState(() {
       _flight = 0;
       _standIn = null;
-      _page = _controller.page!.round(); // перелёт могли остановить пальцем
+      _page = page.round();
     });
   }
 
@@ -123,6 +136,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
     final my = ref.watch(myScheduleProvider);
     ref.watch(requestedDayProvider); // перестроиться, когда пришёл запрос на день
     return my.when(
+      skipLoadingOnReload: true, // пришло обновление: день остаётся на экране, а не сменяется заставкой
       loading: () => const ScheduleSkeleton(),
       error: (e, _) => EmptyState(
         icon: Icons.error_outline_rounded,
@@ -152,6 +166,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
         // Нажали на уведомление — открываем день из него (и если экран только что построился, и если уже был открыт)
         final requested = ref.read(requestedDayProvider);
         if (requested != null) {
+          _flight = 0;
+          _standIn = null;
           _page = _firstPage + requested.difference(_baseDay!).inDays;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_controller.hasClients) _controller.jumpToPage(_page);
@@ -273,23 +289,25 @@ class _HeaderState extends State<_Header> {
                 ),
                 const SizedBox(width: Gap.xs),
                 // Место под кнопку занято всегда: шапка не прыгает, когда кнопка появляется
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
-                  child: AnimatedSwitcher(
-                    duration: Motion.of(context, const Duration(milliseconds: 240)),
-                    switchInCurve: kEaseOutExpo,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animation), alignment: Alignment.centerLeft, child: child),
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    child: AnimatedSwitcher(
+                      duration: Motion.of(context, const Duration(milliseconds: 240)),
+                      switchInCurve: kEaseOutExpo,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animation), alignment: Alignment.centerLeft, child: child),
+                      ),
+                      child: isToday
+                          ? const SizedBox()
+                          : TextButton.icon(
+                              onPressed: onToday,
+                              style: TextButton.styleFrom(minimumSize: const Size(0, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                              icon: const Icon(Icons.today_rounded, size: 18),
+                              label: const Text('Сегодня', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
                     ),
-                    child: isToday
-                        ? const SizedBox()
-                        : TextButton.icon(
-                            onPressed: onToday,
-                            style: TextButton.styleFrom(minimumSize: const Size(0, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                            icon: const Icon(Icons.today_rounded, size: 18),
-                            label: const Text('Сегодня'),
-                          ),
                   ),
                 ),
               ]),
@@ -323,11 +341,12 @@ class _HeaderState extends State<_Header> {
 }
 
 class _DayPage extends ConsumerWidget {
-  const _DayPage({required this.day, required this.today, required this.now, required this.data});
+  const _DayPage({required this.day, required this.today, required this.now, required this.data, required this.takeFocus});
   final DateTime day;
   final DateTime today;
   final DateTime now;
   final MySchedule data;
+  final ValueGetter<bool> takeFocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -462,7 +481,7 @@ class _DayPage extends ConsumerWidget {
       final focused = !focusShown && focus != null && l.startAt == focus.startAt;
       if (focused) focusShown = true;
       final fill = dayFill(l.startAt, l.endAt);
-      children.add(Reveal(
+      final tile = Reveal(
         index: i,
         child: TimeRailRow(
           node: past ? RailNode.past : (running ? RailNode.current : RailNode.future),
@@ -496,7 +515,8 @@ class _DayPage extends ConsumerWidget {
             onTap: () => showLessonActions(context, l),
           ),
         ),
-      ));
+      );
+      children.add(focused ? _OpenHere(takeFocus: takeFocus, child: tile) : tile);
     }
 
     // Подсказка про виджет — внутри списка, а не над ним: так она прокручивается и не отнимает место на узких экранах
@@ -513,6 +533,7 @@ class _DayPage extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: refresh,
       child: ListView(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(1500), // весь день готов сразу: до текущей пары можно прокрутить
         key: PageStorageKey(day), // место прокрутки дня не теряется при перелёте к другому дню
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(Gap.md, Gap.sm, Gap.lg, Gap.xl + MediaQuery.paddingOf(context).bottom),
@@ -520,6 +541,38 @@ class _DayPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Текущая пара. Если на маленьком экране она не поместилась, день при первом показе открывается сразу на ней.
+class _OpenHere extends StatefulWidget {
+  const _OpenHere({required this.takeFocus, required this.child});
+  final ValueGetter<bool> takeFocus;
+  final Widget child;
+
+  @override
+  State<_OpenHere> createState() => _OpenHereState();
+}
+
+class _OpenHereState extends State<_OpenHere> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.takeFocus()) WidgetsBinding.instance.addPostFrameCallback((_) => _show());
+  }
+
+  void _show() {
+    if (!mounted) return;
+    final position = Scrollable.of(context).position;
+    final box = context.findRenderObject()!;
+    final viewport = RenderAbstractViewport.of(box);
+    final hiddenBelow = viewport.getOffsetToReveal(box, 1).offset + MediaQuery.paddingOf(context).bottom > position.pixels;
+    if (!hiddenBelow) return;
+    // Чуть ниже верхнего края: видно, что выше есть ещё пары
+    position.jumpTo((viewport.getOffsetToReveal(box, 0).offset - 44).clamp(0, position.maxScrollExtent));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Подпись промежутка между парами: «большая перемена» или «окно 1 ч 30 мин».

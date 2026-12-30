@@ -124,6 +124,8 @@ Future<void> showLessonActions(BuildContext context, ResolvedLesson tapped) {
       void close() => Navigator.of(sheetContext).pop();
       final theme = Theme.of(sheetContext);
       final tone = container.read(subjectStylesProvider).tone(lesson.subject, theme.brightness);
+      final plate = lesson.room == null ? null : RoomPlate(room: lesson.room!, tone: tone, size: 28);
+      final largeText = MediaQuery.textScalerOf(sheetContext).scale(1) > 1.3; // табличка уходит под текст, как в карточке
 
       return SafeArea(
         child: SingleChildScrollView(
@@ -139,9 +141,10 @@ Future<void> showLessonActions(BuildContext context, ResolvedLesson tapped) {
                     Text(lesson.subject, style: theme.textTheme.titleLarge),
                     const SizedBox(height: 2),
                     Text('${dayTitle(lesson.date)}, ${lesson.pair} пара', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    if (largeText && plate != null) Padding(padding: const EdgeInsets.only(top: Gap.sm), child: plate),
                   ]),
                 ),
-                if (lesson.room != null) ...[const SizedBox(width: Gap.md), RoomPlate(room: lesson.room!, tone: tone, size: 28)],
+                if (!largeText && plate != null) ...[const SizedBox(width: Gap.md), plate],
               ]),
             ),
             if (teacherName != null)
