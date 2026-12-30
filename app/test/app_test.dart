@@ -30,6 +30,7 @@ import 'package:unigraf/main.dart';
 import 'package:unigraf/theme/brand_colors.dart';
 import 'package:unigraf/update_check.dart';
 import 'package:unigraf/features/week/week_screen.dart' show weekRangeText;
+import 'package:unigraf/features/common/day_strip.dart';
 import 'package:unigraf/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -326,6 +327,28 @@ void main() {
     await tester.tapAt(const Offset(10, 10)); // закрыть окно
     await _settle(tester);
     expect(store.deleted, ['Фото.jpg']);
+  });
+
+  testWidgets('Сегодня: при листании дней дата одного размера, полоса дней стоит на месте (узкий экран и крупный шрифт)', (tester) async {
+    await (FontLoader('Onest')..addFont(rootBundle.load('assets/fonts/Onest.ttf'))).load();
+    for (final (width, scale) in const [(363.0, 1.0), (320.0, 1.0), (363.0, 1.6)]) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 760);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _start(tester, prefs: profile);
+      final tops = <double>{}, sizes = <double?>{};
+      for (var i = 0; i < 7; i++) {
+        tops.add(tester.getTopLeft(find.byType(DayStrip)).dy);
+        sizes.add(tester.widget<Text>(find.textContaining(RegExp('^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье), '))).style?.fontSize);
+        await tester.tap(find.byTooltip('Следующий день'));
+        await _settle(tester);
+      }
+      expect(tops, hasLength(1), reason: 'ширина $width, шрифт $scale');
+      expect(sizes, hasLength(1), reason: 'ширина $width, шрифт $scale');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('Настройки: выбор цветовой темы меняет цвета и запоминается; «Чёрный фон» работает в тёмной теме', (tester) async {

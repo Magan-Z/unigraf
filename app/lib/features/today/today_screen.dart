@@ -4,6 +4,7 @@
 // открывается ближайший учебный день. Потянуть вниз — проверить обновления расписания.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport, ScrollCacheExtent;
@@ -21,7 +22,6 @@ import '../../domain/schedule_resolver.dart';
 import '../../domain/week_view.dart';
 import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
-import '../common/ambient_glow.dart';
 import '../common/skeleton.dart';
 import '../common/day_strip.dart';
 import '../common/empty_state.dart';
@@ -193,15 +193,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
             ? (afterSemester ? 'Семестр закончился' : beforeSemester ? 'Семестр ещё не начался' : 'Свободный день')
             : '${pairCount(shownLessons)} ${plural(pairCount(shownLessons), 'пара', 'пары', 'пар')} · ${moscowTimeText(shownLessons.first.startAt)}–${moscowTimeText(shownLessons.last.endAt)}';
 
-        // Верх экрана светится цветом идущей или ближайшей пары этого дня
-        final glow = shownLessons.where((l) => l.endAt.isAfter(now)).firstOrNull ?? shownLessons.firstOrNull;
-        final ambient = ref.read(ambientSubjectProvider);
-        if (ambient.value != glow?.subject) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) ambient.value = glow?.subject;
-          });
-        }
-
         return Column(
           children: [
             _Header(
@@ -283,68 +274,106 @@ class _HeaderState extends State<_Header> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.sm, Gap.sm, Gap.sm),
-      child: Row(
-        children: [
+      padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.xs, Gap.sm, Gap.sm),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.xs),
-                  decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(999)),
-                  child: Text(week == null ? 'Вне семестра' : '$week неделя', style: theme.textTheme.labelMedium?.copyWith(color: scheme.onPrimaryContainer)),
-                ),
-                const SizedBox(width: Gap.xs),
-                // Место под кнопку занято всегда: шапка не прыгает, когда кнопка появляется
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    child: AnimatedSwitcher(
-                      duration: Motion.of(context, const Duration(milliseconds: 240)),
-                      switchInCurve: kEaseOutExpo,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animation), alignment: Alignment.centerLeft, child: child),
-                      ),
-                      child: isToday
-                          ? const SizedBox()
-                          : TextButton.icon(
-                              onPressed: onToday,
-                              style: TextButton.styleFrom(minimumSize: const Size(0, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                              icon: const Icon(Icons.today_rounded, size: 18),
-                              label: const Text('Сегодня', maxLines: 1, overflow: TextOverflow.ellipsis),
-                            ),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.xs),
+                // чуть темнее свечения под ней, чтобы не сливалась
+                decoration: BoxDecoration(color: Color.alphaBlend(scheme.primary.withValues(alpha: 0.12), scheme.primaryContainer), borderRadius: BorderRadius.circular(999)),
+                child: Text(week == null ? 'Вне семестра' : '$week неделя', style: theme.textTheme.labelMedium?.copyWith(color: scheme.onPrimaryContainer)),
+              ),
+              const SizedBox(width: Gap.xs),
+              // Место под кнопку занято всегда: шапка не прыгает, когда кнопка появляется
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: AnimatedSwitcher(
+                    duration: Motion.of(context, const Duration(milliseconds: 240)),
+                    switchInCurve: kEaseOutExpo,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(animation), alignment: Alignment.centerLeft, child: child),
                     ),
+                    child: isToday
+                        ? const SizedBox()
+                        : TextButton.icon(
+                            onPressed: onToday,
+                            style: TextButton.styleFrom(minimumSize: const Size(0, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                            icon: MediaQuery.sizeOf(context).width < 350 ? null : const Icon(Icons.today_rounded, size: 18),
+                            label: const Text('Сегодня', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
                   ),
                 ),
-              ]),
-              // Дата въезжает с той стороны, куда листаем. Старая гаснет раньше, чем проявится новая: буквы не накладываются
-              AnimatedSwitcher(
-                duration: Motion.of(context, const Duration(milliseconds: 300)),
-                switchInCurve: const Interval(0.3, 1, curve: kEaseOutExpo),
-                switchOutCurve: const Interval(0.65, 1),
-                layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween(begin: Offset((child.key == ValueKey(day) ? _direction : -_direction) * 0.08, 0), end: Offset.zero).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: Column(key: ValueKey(day), crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  // Название дня сжимается, а не ломается посередине слова (при крупном системном шрифте)
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(dayHeading(day), maxLines: 1, style: theme.textTheme.headlineMedium)),
-                  Text(summary, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                ]),
               ),
             ]),
           ),
           IconButton(tooltip: 'Предыдущий день', onPressed: onPrevious, icon: const Icon(Icons.chevron_left_rounded, size: 28)),
           IconButton(tooltip: 'Следующий день', onPressed: onNext, icon: const Icon(Icons.chevron_right_rounded, size: 28)),
-        ],
-      ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.only(right: Gap.md),
+          child: LayoutBuilder(builder: (context, box) {
+            final titleStyle = _titleStyle(context, box.maxWidth);
+            // Дата въезжает с той стороны, куда листаем. Старая гаснет раньше, чем проявится новая: буквы не накладываются
+            return AnimatedSwitcher(
+              duration: Motion.of(context, const Duration(milliseconds: 300)),
+              switchInCurve: const Interval(0.3, 1, curve: kEaseOutExpo),
+              switchOutCurve: const Interval(0.65, 1),
+              layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(begin: Offset((child.key == ValueKey(day) ? _direction : -_direction) * 0.08, 0), end: Offset.zero).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: Column(key: ValueKey(day), crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _FixedLine(dayHeading(day), style: titleStyle),
+                _FixedLine(summary, style: theme.textTheme.bodyMedium!.copyWith(color: scheme.onSurfaceVariant)),
+              ]),
+            );
+          }),
+        ),
+      ]),
     );
   }
+
+  /// Размер букв один для всех дней: такой, чтобы поместилась самая длинная дата. Иначе при листании «Воскресенье»
+  /// становилось мельче «Среды», а всё, что ниже, подпрыгивало.
+  static TextStyle _titleStyle(BuildContext context, double width) {
+    final style = Theme.of(context).textTheme.headlineMedium!;
+    final scaler = MediaQuery.textScalerOf(context);
+    final key = (style.fontFamily, style.fontSize, scaler);
+    if (_measured?.$1 != key) {
+      var longest = 0.0;
+      for (final text in const ['Воскресенье, 28 сентября', 'Понедельник, 28 сентября']) {
+        final painter = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+        longest = math.max(longest, painter.width);
+        painter.dispose();
+      }
+      _measured = (key, longest);
+    }
+    final fit = width / (_measured!.$2 + 2);
+    return fit >= 1 ? style : style.copyWith(fontSize: style.fontSize! * fit);
+  }
+
+  static (Object, double)? _measured;
+}
+
+/// Одна строка постоянной высоты: если текст всё же не влез, он сжимается, а высота остаётся прежней.
+class _FixedLine extends StatelessWidget {
+  const _FixedLine(this.text, {required this.style});
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: (MediaQuery.textScalerOf(context).scale(style.fontSize!) * (style.height ?? 1.3)).ceilToDouble(),
+        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(text, maxLines: 1, style: style)),
+      );
 }
 
 class _DayPage extends ConsumerWidget {
