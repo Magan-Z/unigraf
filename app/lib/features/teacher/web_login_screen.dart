@@ -75,7 +75,9 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
       await _actions.approveWebLogin(ref, number: number);
       if (!mounted) return;
       _code.clear();
-      _say('Готово: на компьютере откроется форма отправки. После отправки ДЗ вход закроется сам.');
+      _say(number == null
+          ? 'Вход на компьютере выполнен. После отправки ДЗ вход закроется сам.'
+          : 'Готово: на компьютере откроется форма отправки. После отправки ДЗ вход закроется сам.');
       await _loadSessions();
       // компьютер получает вход не сразу (страница спрашивает сервер раз в пару секунд): обновим список ещё раз
       _refresh?.cancel();
@@ -110,7 +112,18 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
       _say('Код состоит из 8 знаков (буквы и цифры), как показано на экране компьютера', error: true);
       return;
     }
-    await _approve(code);
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: const Text('Вы сами открыли страницу на компьютере рядом с собой? Код нельзя вводить по чужой просьбе'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Да, войти')),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _approve(code);
   }
 
   Future<void> _end(WebSessionInfo s) async {

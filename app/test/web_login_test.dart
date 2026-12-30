@@ -160,8 +160,17 @@ void main() {
       await tester.enterText(find.byType(TextField), 'qag3-v3fy');
       await tester.tap(find.text('Войти по коду'));
       await settle(tester);
+      expect(find.textContaining('Код нельзя вводить по чужой просьбе'), findsOneWidget);
+      expect(backend.approvedLogins, isEmpty);
+      await tester.tap(find.text('Отмена'));
+      await settle(tester);
+      expect(backend.approvedLogins, isEmpty);
+      await tester.tap(find.text('Войти по коду'));
+      await settle(tester);
+      await tester.tap(find.text('Да, войти'));
+      await settle(tester);
       expect(backend.approvedLogins, ['QAG3V3FY']);
-      expect(find.textContaining('Готово'), findsOneWidget);
+      expect(find.textContaining('Вход на компьютере выполнен'), findsOneWidget);
     });
 
     testWidgets('неверная форма кода и неизвестный код объясняются по-русски', (tester) async {
@@ -175,6 +184,8 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'ZZZZ-ZZZZ');
       await tester.tap(find.text('Войти по коду'));
+      await settle(tester);
+      await tester.tap(find.text('Да, войти'));
       await settle(tester);
       expect(find.textContaining('Такого входа не найдено'), findsOneWidget);
     });
