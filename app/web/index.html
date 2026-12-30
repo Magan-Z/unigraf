@@ -144,6 +144,9 @@
     // Страховка: если по какой-то причине первый кадр не сообщил о себе, приложение всё равно покажется
     setTimeout(showApp, 20000);
   </script>
+  <!-- 120 кадров в Chrome на Android; в других браузерах скрипт ничего не делает. Для сравнения: ?shim=0 выключает -->
+  <script>if (/[?&]shim=0/.test(location.search)) window.flutterShimOff = true;</script>
+  <script src="flutter_shim.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
