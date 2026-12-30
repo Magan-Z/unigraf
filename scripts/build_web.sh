@@ -29,7 +29,8 @@ if [ "${NEXT:-}" = "1" ]; then
   NEXT_FLAGS="--dart-define=NEXT_BADGE=true"
   CACHE_PREFIX="unigraf-next-"
 fi
-flutter build web --release --base-href "$BASE_HREF" --no-web-resources-cdn \
+# --wasm: сборка WebAssembly для свежих Chrome/Edge (быстрее и плавнее); обычная сборка для остальных кладётся рядом сама
+flutter build web --wasm --release --base-href "$BASE_HREF" --no-web-resources-cdn \
   --dart-define=SCHEDULE_BASE_URL="$SITE_URL" $NEXT_FLAGS
 # 3. Кэш приложения (sw.js): список файлов и отпечаток сборки
 if [ "${NEXT:-}" = "1" ]; then

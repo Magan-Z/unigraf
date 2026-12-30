@@ -1,12 +1,13 @@
 // Мягкое появление элементов списка: каждый следующий чуть позже предыдущего (волной сверху вниз).
-// Если в системе выключены анимации, всё показывается сразу.
+// Если в системе выключены анимации, всё показывается сразу. Элемент, который появился посреди прокрутки, тоже
+// показывается сразу: он и так въезжает вместе со списком, а проявление каждой строки тормозило бы прокрутку.
 
 import 'package:flutter/material.dart';
 
 import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 
-class Reveal extends StatelessWidget {
+class Reveal extends StatefulWidget {
   const Reveal({super.key, required this.index, required this.child});
 
   /// Порядковый номер в списке: чем он больше, тем позже появится элемент (после 8-го задержка не растёт).
@@ -14,9 +15,25 @@ class Reveal extends StatelessWidget {
   final Widget child;
 
   @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal> {
+  bool? _instant; // решается один раз, при появлении
+
+  int get index => widget.index;
+  Widget get child => widget.child;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _instant ??= Scrollable.maybeOf(context)?.position.isScrollingNotifier.value ?? false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final duration = Motion.of(context, Motion.slow);
-    if (duration == Duration.zero) return child;
+    if (duration == Duration.zero || _instant!) return child;
     if (kNextDesign) return _next(context);
     final delay = Duration(milliseconds: 45 * index.clamp(0, 8));
     final total = duration + delay;

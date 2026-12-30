@@ -2,6 +2,8 @@
 // Дни листаются свайпом, полосой сверху или кнопками ‹ ›. В воскресенье и после последней пары
 // открывается ближайший учебный день. Потянуть вниз — проверить обновления расписания.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,8 +44,31 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   DateTime? _baseDay; // день, который соответствует странице _firstPage
   int _page = _firstPage;
 
+  /// Соседние дни строятся заранее, чтобы при листании страница уже была готова. Включается чуть позже запуска:
+  /// первый экран должен появиться как можно раньше.
+  bool _neighbours = false;
+  Timer? _neighboursTimer;
+
+  /// Уже построенные страницы дней: при листании меняется только шапка, а сами дни заново не собираются.
+  final Map<int, Widget> _pages = {};
+  (DateTime, DateTime, MySchedule)? _pagesFor;
+
+  Widget _pageAt(int page, DateTime today, DateTime now, MySchedule data) {
+    final key = (today, now, data);
+    if (_pagesFor != key || _pages.length > 12) _pages.clear();
+    _pagesFor = key;
+    return _pages[page] ??= _DayPage(day: _dayFor(page), today: today, now: now, data: data);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _neighboursTimer = Timer(const Duration(milliseconds: 900), () => setState(() => _neighbours = true));
+  }
+
   @override
   void dispose() {
+    _neighboursTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -135,8 +160,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             Expanded(
               child: PageView.builder(
                 controller: _controller,
+                allowImplicitScrolling: _neighbours,
                 onPageChanged: (p) => setState(() => _page = p),
-                itemBuilder: (context, page) => _DayPage(day: _dayFor(page), today: today, now: now, data: data),
+                itemBuilder: (context, page) => _pageAt(page, today, now, data),
               ),
             ),
           ],

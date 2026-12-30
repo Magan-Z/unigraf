@@ -58,11 +58,43 @@
       try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return Math.min(real, cap); } }); } catch (e) {}
     })();
   </script>
+  <script>
+    // Проверочный режим: ?fps=1 показывает в углу, сколько кадров в секунду реально видно на экране и самый долгий кадр.
+    // Нужен, чтобы сравнить плавность на телефоне. Обычным пользователям не виден.
+    (function () {
+      if (!/[?&]fps=1/.test(location.search)) return;
+      var copies = 0, usesCopies = false, frames = 0, worst = 0, last = performance.now(), from = last;
+      var P = window.ImageBitmapRenderingContext && ImageBitmapRenderingContext.prototype;
+      if (P) {
+        var show = P.transferFromImageBitmap;
+        P.transferFromImageBitmap = function (b) { usesCopies = true; copies++; return show.call(this, b); };
+      }
+      var box = document.createElement('div');
+      box.id = 'fps';
+      box.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:99999;pointer-events:none;' +
+        'background:rgba(0,0,0,.78);color:#fff;font:600 13px/1.35 system-ui;padding:4px 10px;border-radius:10px;text-align:center;white-space:pre';
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(box); });
+      function engine() {
+        var js = performance.getEntriesByType('resource').some(function (e) { return /main\.dart\.js/.test(e.name); });
+        return js ? (/engine=old/.test(location.search) ? 'как раньше' : 'обычная сборка') : 'WebAssembly';
+      }
+      requestAnimationFrame(function tick(t) {
+        frames++; worst = Math.max(worst, t - last); last = t;
+        if (t - from >= 500) {
+          var k = 1000 / (t - from), shown = Math.round(copies * k), beat = Math.round(frames * k);
+          // copies = 0: на экране ничего не движется, показываем частоту самого браузера
+          box.textContent = (usesCopies && copies > 2 ? shown : beat) + ' кадров/с · худший ' + Math.round(worst) + ' мс\n' + engine();
+          frames = copies = 0; worst = 0; from = t;
+        }
+        requestAnimationFrame(tick);
+      });
+    })();
+  </script>
   <div id="boot" role="status" aria-live="polite">
     <img src="icons/Icon-192.png" alt="">
     <div class="bar"></div>
     <div>Загружаем расписание…</div>
-    <div class="hint" id="boot-hint" hidden>Первый запуск самый долгий: скачивается около 5 МБ. Дальше приложение будет открываться сразу и даже без интернета.</div>
+    <div class="hint" id="boot-hint" hidden>Первый запуск самый долгий: скачивается около 6 МБ. Дальше приложение будет открываться сразу и даже без интернета.</div>
   </div>
   <script>
     // Пока грузится само приложение (это самое долгое), заранее скачиваем файлы базы данных:
@@ -95,6 +127,16 @@
       // Кэш приложения включаем уже после первого кадра, чтобы он не мешал самой загрузке (см. sw.js)
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(function () {});
+        // Какой вариант приложения выбрал загрузчик Flutter: эти файлы и нужны для запуска без интернета
+        var tellEngine = function () {
+          var list = performance.getEntriesByType('resource').map(function (e) { return e.name.split('?')[0]; })
+            .filter(function (u) { return u.indexOf(document.baseURI) === 0; })
+            .map(function (u) { return u.slice(document.baseURI.length); })
+            .filter(function (n) { return /^(main\.dart\.|canvaskit\/)/.test(n); });
+          navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ engine: list }); });
+        };
+        tellEngine();
+        navigator.serviceWorker.addEventListener('controllerchange', tellEngine);
       }
     });
     // Страховка: если по какой-то причине первый кадр не сообщил о себе, приложение всё равно покажется

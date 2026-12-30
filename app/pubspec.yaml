@@ -53,6 +53,7 @@ dependencies:
   mobile_scanner: ^7.4.2
 
 dev_dependencies:
+  fake_async: ^1.3.0 # время в тестах
   flutter_test:
     sdk: flutter
 

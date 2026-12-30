@@ -5,6 +5,7 @@
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -57,7 +58,8 @@ ThemeData buildTheme(ColorScheme scheme) {
     textTheme: text,
     scaffoldBackgroundColor: scheme.surface,
     visualDensity: VisualDensity.standard,
-    splashFactory: InkSparkle.splashFactory,
+    // «Искры» рисует шейдер: в браузере он собирается прямо при первом нажатии и даёт рывок, там обычная волна
+    splashFactory: kIsWeb ? InkRipple.splashFactory : InkSparkle.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,

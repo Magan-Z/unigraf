@@ -212,9 +212,13 @@ class LessonTile extends ConsumerWidget {
       onLongPress: onLongPress,
       onLongPressHint: onLongPress == null ? null : 'Действия с парой',
       child: ExcludeSemantics(
-        child: AnimatedOpacity(
-          opacity: dimmed ? 0.55 : 1,
+        // Прошедшая пара приглушается цветом фона поверх карточки: на вид как Opacity 0.55, но без отдельного слоя
+        child: AnimatedContainer(
           duration: Motion.of(context, Motion.base),
+          foregroundDecoration: BoxDecoration(
+            color: scheme.surface.withValues(alpha: dimmed ? 0.45 : 0),
+            borderRadius: BorderRadius.circular(Radii.lg),
+          ),
           child: kNextDesign
               ? PressScale(child: note != null ? _AttentionGlow(color: scheme.tertiary, radius: Radii.lg + 2, child: card) : card)
               : card,

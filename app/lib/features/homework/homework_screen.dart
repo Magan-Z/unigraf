@@ -37,17 +37,26 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
   _Tab _tab = _Tab.mine;
 
   @override
-  Widget build(BuildContext context) {
-    // Со значка ДЗ на паре: открыть раздел нужного источника (если такого раздела нет, ниже останется «Мои»)
-    ref.listen(requestedHomeworkSourceProvider, (_, source) {
+  void initState() {
+    super.initState();
+    // Со значка ДЗ на паре: открыть раздел нужного источника (если такого раздела нет, останется «Мои»).
+    // fireImmediately: вкладка могла ещё ни разу не открываться, тогда запрос пришёл раньше неё
+    ref.listenManual(requestedHomeworkSourceProvider, (_, source) {
       if (source == null) return;
-      setState(() => _tab = switch (source) {
-            HomeworkSource.mine => _Tab.mine,
-            HomeworkSource.headman => _Tab.group,
-            HomeworkSource.teacher => _Tab.teacher,
-          });
-      ref.read(requestedHomeworkSourceProvider.notifier).clear();
-    });
+      Future.microtask(() {
+        if (!mounted) return;
+        setState(() => _tab = switch (source) {
+              HomeworkSource.mine => _Tab.mine,
+              HomeworkSource.headman => _Tab.group,
+              HomeworkSource.teacher => _Tab.teacher,
+            });
+        ref.read(requestedHomeworkSourceProvider.notifier).clear();
+      });
+    }, fireImmediately: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final homework = ref.watch(homeworkProvider);
     final today = ref.watch(todayProvider);
     final theme = Theme.of(context);

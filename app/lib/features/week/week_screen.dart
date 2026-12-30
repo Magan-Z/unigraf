@@ -6,6 +6,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -106,6 +107,8 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
                 child: CustomScrollView(
                   // Ключ по неделе: при переключении «1 / 2 неделя» список возвращается наверх, а пары появляются заново
                   key: ValueKey(week),
+                  // вся неделя готова заранее: новые строки не строятся посреди прокрутки
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(3000),
                   slivers: [
                     const SliverToBoxAdapter(child: SizedBox(height: 6)),
                     for (final entry in days)
@@ -469,7 +472,7 @@ class _LessonRow extends ConsumerWidget {
     final row = Material(
       color: bg,
       shape: RoundedRectangleBorder(borderRadius: radius),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: last ? Clip.antiAlias : Clip.none, // обрезка нужна только у скруглённой нижней строки
       child: InkWell(
         onTap: () => showLessonActions(context, l),
         onLongPress: () => showLessonActions(context, l),
@@ -477,9 +480,12 @@ class _LessonRow extends ConsumerWidget {
           if (!first) Divider(height: 1, thickness: 1, indent: Gap.lg, endIndent: Gap.lg, color: colors.divider),
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.lg, 12, Gap.lg, 12),
-            // Приглушается только содержимое (прошедшие дни), а не фон карточки: иначе карточка выглядит двухцветной
-            child: Opacity(
-              opacity: dimmed ? 0.6 : 1,
+            // Приглушается только содержимое (прошедшие дни), а не фон карточки: иначе карточка выглядит двухцветной.
+            // Поверх кладётся полупрозрачный цвет самой карточки: на вид то же, что Opacity 0.6, но без отдельного слоя
+            // на каждую строку (в браузере такие слои тормозили прокрутку)
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(color: dimmed ? bg.withValues(alpha: 0.4) : null),
               child: LayoutBuilder(builder: (context, box) {
                 final timeCap = box.maxWidth.isFinite ? (box.maxWidth * 0.3).clamp(50.0, 140.0) : 140.0;
                 return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [

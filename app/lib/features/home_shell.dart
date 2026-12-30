@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_outputs.dart';
@@ -36,9 +37,31 @@ class _HomeShellState extends ConsumerState<HomeShell>
   /// Новый вид: при смене вкладки новый экран мягко проявляется и поднимается на несколько пикселей.
   late final AnimationController _swap = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), value: 1);
 
+  /// Какие вкладки уже построены. При запуске строится только «Сегодня», остальные — по одной, когда приложение
+  /// свободно (или сразу, если на вкладку нажали). «Поиск» ждёт нажатия: ему нужны расписания всех групп.
+  final Set<int> _built = {0};
+  Timer? _warmUp;
+
+  void _warmUpTabs() {
+    const order = [4, 1, 2];
+    final next = order.where((i) => !_built.contains(i)).firstOrNull;
+    if (next == null) return;
+    _warmUp = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      // Идёт анимация или прокрутка: ждём, чтобы подготовка сама не дала рывка
+      if (SchedulerBinding.instance.transientCallbackCount == 0) setState(() => _built.add(next));
+      _warmUpTabs();
+    });
+  }
+
+  void _show(int i) => setState(() {
+        _tab = i;
+        _built.add(i);
+      });
+
   void _pick(int i) {
     if (i == _tab) return;
-    setState(() => _tab = i);
+    _show(i);
     if (kNextDesign && !MediaQuery.disableAnimationsOf(context)) _swap.forward(from: 0);
   }
 
@@ -66,6 +89,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _askNotificationPermissionOnce(),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _warmUpTabs());
 
     // Ссылки с виджета («+ ДЗ»)
     final links = ref.read(linkChannelProvider);
@@ -89,12 +113,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void _openNotification(String? payload) {
     if (payload == null || !mounted) return;
     if (payload == homeworkPayload) {
-      setState(() => _tab = 2);
+      _show(2);
       return;
     }
     final day = parseDayPayload(payload);
     if (day == null) return;
-    setState(() => _tab = 0);
+    _show(0);
     ref.read(requestedDayProvider.notifier).request(day);
   }
 
@@ -103,14 +127,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
     if (action == null || !mounted) return;
     switch (action) {
       case AddHomeworkLink():
-        setState(() => _tab = 2); // вкладка «ДЗ»
+        _show(2); // вкладка «ДЗ»
         showAddHomework(context, subject: action.subject);
       case OpenHomeworkLink():
-        setState(() => _tab = 2);
+        _show(2);
       case OpenTabLink():
-        setState(() => _tab = action.tab);
+        _show(action.tab);
       case OpenTomorrowLink():
-        setState(() => _tab = 0);
+        _show(0);
         ref.read(requestedDayProvider.notifier).request(moscowToday(ref.read(clockProvider).now()).add(const Duration(days: 1)));
     }
   }
@@ -154,6 +178,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void dispose() {
     _swap.dispose();
     _debounce?.cancel();
+    _warmUp?.cancel();
     _tapSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -162,6 +187,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      ref.invalidate(nowProvider); // пока приложение было свёрнуто, таймер мог стоять
       syncSchedule(ProviderScope.containerOf(context));
       syncGroupShared(ProviderScope.containerOf(context));
       // приложение могло висеть в памяти несколько дней — отмечаем новый день (раз в сутки, молча)
@@ -181,6 +207,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
       const SearchScreen(),
       const SettingsScreen(),
     ];
+    // Невидимые вкладки «спят»: TickerMode останавливает их анимации, а Riverpod по нему же не пересобирает их,
+    // пока вкладку не откроют
+    final stack = IndexedStack(index: _tab, children: [
+      for (final (i, page) in pages.indexed) TickerMode(enabled: i == _tab, child: _built.contains(i) ? page : const SizedBox.shrink()),
+    ]);
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -191,10 +222,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
                     opacity: CurvedAnimation(parent: _swap, curve: Curves.easeOut),
                     child: SlideTransition(
                       position: Tween<Offset>(begin: const Offset(0, 0.012), end: Offset.zero).animate(CurvedAnimation(parent: _swap, curve: kEaseOutExpo)),
-                      child: IndexedStack(index: _tab, children: pages),
+                      child: stack,
                     ),
                   )
-                : IndexedStack(index: _tab, children: pages),
+                : stack,
           ),
         ]),
       ),

@@ -252,14 +252,28 @@ final myScheduleProvider = FutureProvider<MySchedule?>((ref) async {
 
 // ---------- «сейчас» ----------
 
-/// Текущее время, обновляется раз в 15 секунд — чтобы «до конца пары» и прогресс шли сами.
+/// Текущее время. Обновляется в начале каждой минуты: пары начинаются ровно в минуту, а «до конца 45 мин»
+/// и прогресс чаще не меняются. Лишние обновления перерисовывали бы экран зря (в браузере это заметно).
+/// Пока время никому не нужно (открыта вкладка без него), таймер стоит, а при возврате время сразу свежее.
 final nowProvider = StreamProvider<DateTime>((ref) {
   final clock = ref.watch(clockProvider);
-  final controller = StreamController<DateTime>();
-  controller.add(clock.now());
-  final timer = Timer.periodic(const Duration(seconds: 15), (_) => controller.add(clock.now()));
+  Timer? timer;
+  DateTime? sent;
+  late final StreamController<DateTime> controller;
+  void tick() {
+    final now = clock.now();
+    // Возврат на вкладку в ту же минуту ничего не меняет, и событие не нужно
+    if (sent == null || now.difference(sent!).inMinutes != 0 || now.minute != sent!.minute) controller.add(sent = now);
+    // небольшой запас, чтобы таймер не сработал за миг до новой минуты
+    final passed = Duration(seconds: now.second, milliseconds: now.millisecond);
+    timer?.cancel();
+    timer = Timer(const Duration(minutes: 1, milliseconds: 50) - passed, tick);
+  }
+
+  controller = StreamController<DateTime>(onPause: () => timer?.cancel(), onResume: tick);
+  tick();
   ref.onDispose(() {
-    timer.cancel();
+    timer?.cancel();
     controller.close();
   });
   return controller.stream;

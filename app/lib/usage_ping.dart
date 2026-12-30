@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, Tar
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/remote/shared_api.dart';
+import 'theme/next_design.dart' show kTestBadge;
 
 /// Версия приложения; подставляется при сборке (--dart-define=APP_VERSION=0.3.4). В локальной сборке пустая.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '');
@@ -43,7 +44,7 @@ Future<void> sendUsagePing({
   Random? random,
   Uri? location,
 }) async {
-  if (api == null || _sending) return;
+  if (api == null || _sending || kTestBadge) return; // тестовая версия в статистику не попадает
   // Проверочный режим для разработчика: адрес вида .../app/?nocount не засоряет счётчик тестовыми отметками
   if ((location ?? (kIsWeb ? Uri.base : null))?.queryParameters.containsKey('nocount') ?? false) return;
   final today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';

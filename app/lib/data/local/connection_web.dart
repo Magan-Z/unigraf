@@ -4,7 +4,11 @@
 import 'package:drift/drift.dart';
 import 'package:drift/wasm.dart';
 
-const _databaseName = 'raspisanie';
+import '../../theme/next_design.dart' show kTestBadge;
+
+// Тестовая версия (/app-next/) лежит на том же сайте, а база общая на весь сайт: у неё своё имя, чтобы проверка
+// не задела настоящие ДЗ и правки
+const _databaseName = kTestBadge ? 'raspisanie-next' : 'raspisanie';
 
 QueryExecutor openAppConnection() => DatabaseConnection.delayed(_open());
 

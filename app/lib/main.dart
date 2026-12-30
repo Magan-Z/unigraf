@@ -14,6 +14,7 @@ import 'features/home_shell.dart';
 import 'features/update_banner.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'theme/app_theme.dart';
+import 'theme/next_design.dart' show kTestBadge;
 import 'update_check.dart';
 import 'usage_ping.dart';
 
@@ -23,6 +24,8 @@ Future<void> main() async {
   // Включать её сразу для всех рискованно (в тестовой версии из-за этого значки на карточках перестали нажиматься),
   // поэтому сейчас она включается только по адресу …/app/?a11y=1; решение по умолчанию — после проверки на iPhone с VoiceOver.
   if (kIsWeb && Uri.base.queryParameters['a11y'] == '1') SemanticsBinding.instance.ensureSemantics();
+  // У тестовой веб-версии свои настройки: она лежит на том же сайте, что и обычная (см. connection_web.dart)
+  if (kIsWeb && kTestBadge) SharedPreferences.setPrefix('unigraf-next.');
   final prefs = await SharedPreferences.getInstance();
   // Раз в ~6 часов проверяет обновления, даже когда приложение закрыто (только Android; в браузере такого нет)
   if (!kIsWeb) registerBackgroundSync();

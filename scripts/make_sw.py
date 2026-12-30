@@ -14,6 +14,9 @@ prefix = sys.argv[2] if len(sys.argv) > 2 else "unigraf-app-"
 SKIP_DIRS = ("canvaskit/",)  # движок кладётся отдельно (sw.js выбирает нужную версию)
 SKIP_NAMES = {"sw.js", "flutter_service_worker.js", "drift_worker.dart", "NOTICES", "version.json"}
 SKIP_SUFFIXES = (".map", ".deps", ".symbols")
+# Само приложение лежит в двух сборках (обычная и WebAssembly), человеку нужна одна: её добавляет в кэш sw.js.
+# В отпечаток входят обе.
+ENGINE_PREFIX = "main.dart."
 
 files = []
 for folder, _, names in os.walk(root):
@@ -33,7 +36,7 @@ for rel in files:
 # Движок тоже влияет на работу приложения: его отпечаток лежит в flutter_bootstrap.js, так что он уже учтён.
 
 # Страница открывается и по адресу «app/», а не только «app/index.html»
-listed = ["./"] + files
+listed = ["./"] + [f for f in files if not f.startswith(ENGINE_PREFIX)]
 path = os.path.join(root, "sw.js")
 text = open(path, encoding="utf-8").read()
 text = text.replace("__PREFIX__", prefix).replace("__BUILD__", digest.hexdigest()[:12]).replace("__FILES__", json.dumps(listed, ensure_ascii=False))
