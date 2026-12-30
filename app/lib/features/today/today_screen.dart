@@ -372,8 +372,8 @@ class _DayPage extends ConsumerWidget {
           builder: (context, constraints) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              SizedBox(
-                height: constraints.maxHeight,
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight), // крупный шрифт: текст прокручивается, а не обрезается
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   EmptyState(
                     illustration: holiday ? IllustrationKind.holiday : IllustrationKind.freeDay,

@@ -42,6 +42,7 @@ class DayStrip extends StatefulWidget {
 
 class _DayStripState extends State<DayStrip> {
   int _direction = 1; // куда ушла неделя: +1 вперёд, −1 назад
+  double _dragged = 0; // сколько прошёл палец по полосе
 
   static DateTime _monday(DateTime day) => day.subtract(Duration(days: day.weekday - 1));
 
@@ -58,9 +59,13 @@ class _DayStripState extends State<DayStrip> {
     final duration = Motion.of(context, const Duration(milliseconds: 320));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      // Неделю листает и быстрый взмах, и медленное движение, если палец прошёл заметное расстояние
+      onHorizontalDragStart: (_) => _dragged = 0,
+      onHorizontalDragUpdate: (details) => _dragged += details.primaryDelta ?? 0,
       onHorizontalDragEnd: (details) {
         final v = details.primaryVelocity ?? 0;
-        if (v.abs() > 200) widget.onShiftWeek(v < 0 ? 1 : -1);
+        final side = v.abs() > 200 ? v : (_dragged.abs() > 72 ? _dragged : 0);
+        if (side != 0) widget.onShiftWeek(side < 0 ? 1 : -1);
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Gap.md),

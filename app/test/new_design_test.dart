@@ -160,6 +160,15 @@ void main() {
       expect(shifts, [1, -1]);
     });
 
+    testWidgets('медленное движение пальцем тоже листает неделю, а случайное короткое — нет', (tester) async {
+      final shifts = <int>[];
+      await tester.pumpWidget(_screen(strip(shift: shifts.add)));
+      await tester.timedDrag(find.byType(DayStrip), const Offset(-150, 0), const Duration(seconds: 3));
+      expect(shifts, [1]);
+      await tester.timedDrag(find.byType(DayStrip), const Offset(45, 0), const Duration(seconds: 2));
+      expect(shifts, [1]);
+    });
+
     testWidgets('плашка может быть между двумя днями', (tester) async {
       final position = AnimationController.unbounded(vsync: tester, value: 2);
       addTearDown(position.dispose);
