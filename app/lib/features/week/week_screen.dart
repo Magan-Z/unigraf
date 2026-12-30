@@ -19,10 +19,11 @@ import '../../domain/models.dart';
 import '../../domain/schedule_resolver.dart';
 import '../../theme/app_theme.dart' show roomTextStyle;
 import '../../theme/subject_palette.dart';
+import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import '../common/skeleton.dart';
+import '../common/surface_card.dart';
 import '../common/lesson_widgets.dart';
-import '../common/reveal.dart';
 import '../common/homework_badge.dart';
 import '../common/word_fit_text.dart';
 import '../homework/lesson_homework_sheet.dart';
@@ -104,8 +105,18 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
             Expanded(
               child: ColoredBox(
                 color: colors.page,
-                child: CustomScrollView(
-                  // Ключ по неделе: при переключении «1 / 2 неделя» список возвращается наверх, а пары появляются заново
+                // Новая неделя въезжает целиком с той стороны, где её кнопка
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(week),
+                  tween: Tween(begin: _week == null ? 0 : 1, end: 0),
+                  duration: Motion.of(context, const Duration(milliseconds: 380)),
+                  curve: kEaseOutExpo,
+                  builder: (context, t, child) => Opacity(
+                    opacity: 1 - 0.6 * t, // не с нуля: иначе на миг виден пустой экран
+                    child: Transform.translate(offset: Offset((week == 2 ? 36 : -36) * t, 0), child: child),
+                  ),
+                  child: CustomScrollView(
+                  // Ключ по неделе: при переключении «1 / 2 неделя» список возвращается наверх
                   key: ValueKey(week),
                   // вся неделя готова заранее: новые строки не строятся посреди прокрутки
                   scrollCacheExtent: const ScrollCacheExtent.pixels(3000),
@@ -138,18 +149,15 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
                               itemBuilder: (context, i) {
                                 final l = entry.lessons[i];
                                 final past = isCurrentWeek && entry.day.isBefore(today);
-                                return Reveal(
-                                  index: i,
-                                  child: _LessonRow(
-                                    lesson: l,
-                                    colors: colors,
-                                    first: i == 0,
-                                    last: i == entry.lessons.length - 1,
-                                    highlighted: entry.day == today && !now.isBefore(l.startAt) && now.isBefore(l.endAt),
-                                    dimmed: past || (entry.day == today && !now.isBefore(l.endAt)),
-                                    note: lessonNote(l, now),
-                                    homework: LessonHomework(homeworkForLesson(homework, subject: l.subject, day: entry.day, kind: l.kind)),
-                                  ),
+                                return _LessonRow(
+                                  lesson: l,
+                                  colors: colors,
+                                  first: i == 0,
+                                  last: i == entry.lessons.length - 1,
+                                  highlighted: entry.day == today && !now.isBefore(l.startAt) && now.isBefore(l.endAt),
+                                  dimmed: past || (entry.day == today && !now.isBefore(l.endAt)),
+                                  note: lessonNote(l, now),
+                                  homework: LessonHomework(homeworkForLesson(homework, subject: l.subject, day: entry.day, kind: l.kind)),
                                 );
                               },
                             ),
@@ -158,6 +166,7 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
                       ]),
                     SliverToBoxAdapter(child: SizedBox(height: Gap.xl + MediaQuery.paddingOf(context).bottom)),
                   ],
+                ),
                 ),
               ),
             ),
@@ -168,7 +177,7 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
   }
 }
 
-/// Цвета экрана: тонированный фон страницы и светлые карточки дней (в тёмной теме карточки светлее фона).
+/// Цвета экрана: фон страницы и карточки дней, как на остальных экранах.
 class _WeekColors {
   const _WeekColors({required this.page, required this.card, required this.divider});
   final Color page;
@@ -176,10 +185,9 @@ class _WeekColors {
   final Color divider;
 
   factory _WeekColors.of(ColorScheme s) {
-    final light = s.brightness == Brightness.light;
     return _WeekColors(
-      page: light ? Color.alphaBlend(s.onSurface.withValues(alpha: 0.055), s.surface) : s.surface,
-      card: light ? s.surfaceContainerLowest : s.surfaceContainerHigh,
+      page: s.surface,
+      card: cardColor(s),
       divider: s.outlineVariant.withValues(alpha: 0.6),
     );
   }
@@ -466,7 +474,7 @@ class _LessonRow extends ConsumerWidget {
     final teacher = l.teacher;
 
     // Идущая сейчас пара подсвечена мягким цветом предмета
-    final bg = highlighted ? Color.alphaBlend(tone.container.withValues(alpha: 0.6), colors.card) : colors.card;
+    final bg = highlighted ? Color.alphaBlend(tone.container.withValues(alpha: 0.4), colors.card) : colors.card;
     final radius = last ? const BorderRadius.vertical(bottom: Radius.circular(_cardRadius)) : BorderRadius.zero;
 
     final row = Material(
@@ -498,7 +506,7 @@ class _LessonRow extends ConsumerWidget {
                   alignment: Alignment.centerLeft,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(moscowTimeText(l.startAt),
-                        maxLines: 1, softWrap: false, style: theme.textTheme.titleSmall?.copyWith(color: tone.onContainer, fontWeight: FontWeight.w800)),
+                        maxLines: 1, softWrap: false, style: theme.textTheme.titleSmall?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w700)),
                     Text(moscowTimeText(l.endAt),
                         maxLines: 1, softWrap: false, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                   ]),
@@ -538,9 +546,9 @@ class _LessonRow extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 5),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.edit_note_rounded, size: 15, color: tone.onContainer),
+                        Icon(Icons.edit_note_rounded, size: 15, color: tone.strong),
                         const SizedBox(width: Gap.xs),
-                        Flexible(child: Text(note!, style: theme.textTheme.bodySmall?.copyWith(color: tone.onContainer))),
+                        Flexible(child: Text(note!, style: theme.textTheme.bodySmall?.copyWith(color: tone.strong))),
                       ]),
                     ),
                 ]),
@@ -598,7 +606,7 @@ class _RoomChip extends StatelessWidget {
           textAlign: TextAlign.center,
           maxLines: plain ? 1 : 2,
           softWrap: !plain,
-          style: roomTextStyle(plain ? 19 : 12, color: tone.onContainer),
+          style: roomTextStyle(plain ? 19 : 12, color: tone.strong),
         ),
       ),
     );

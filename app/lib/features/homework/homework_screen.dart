@@ -12,13 +12,14 @@ import '../../domain/homework.dart';
 import '../../domain/models.dart';
 import '../../domain/search.dart' show teacherFullName;
 import '../../theme/tokens.dart';
-import '../common/word_fit_text.dart';
+import '../common/glide.dart';
 import '../common/reveal.dart';
 import '../common/sliding_segments.dart';
 import '../../data/remote/shared_api.dart';
 import '../../domain/group_shared.dart';
 import '../../group_actions.dart';
 import 'attachment_widgets.dart';
+import 'homework_card.dart';
 import '../common/empty_state.dart';
 import '../common/illustrations.dart';
 import 'add_homework_sheet.dart';
@@ -77,10 +78,13 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showAddHomework(context, forGroup: tab == _Tab.group), // из вкладки «Староста» — сразу для всей группы
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Добавить ДЗ'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom), // над стеклянной панелью
+        child: FloatingActionButton.extended(
+          onPressed: () => showAddHomework(context, forGroup: tab == _Tab.group), // из вкладки «Староста» — сразу для всей группы
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Добавить ДЗ'),
+        ),
       ),
       body: homework.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -111,7 +115,7 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
           final open = shownItems.where((i) => !i.done).length;
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, 104),
+            padding: EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, 88 + MediaQuery.paddingOf(context).bottom),
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
@@ -159,39 +163,48 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
                         ),
                       ),
                     for (final (n, entry) in groups.entries.indexed) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.xl, Gap.xs, Gap.sm),
-                        child: Row(children: [
-                          if (entry.key == HomeworkBucket.overdue) ...[
-                            Icon(Icons.error_rounded, size: 18, color: theme.colorScheme.error),
-                            const SizedBox(width: Gap.xs),
-                          ],
-                          Text(
-                            entry.key.title,
-                            style: theme.textTheme.titleSmall?.copyWith(color: entry.key == HomeworkBucket.overdue ? theme.colorScheme.error : null),
-                          ),
-                          const SizedBox(width: Gap.sm),
-                          // число — в маленькой плашке: сразу видно, сколько заданий в разделе
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: entry.key == HomeworkBucket.overdue ? theme.colorScheme.errorContainer : theme.colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${entry.value.length}',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: entry.key == HomeworkBucket.overdue ? theme.colorScheme.onErrorContainer : theme.colorScheme.onSurfaceVariant,
+                      Glide(
+                        key: ValueKey(entry.key),
+                        child: Reveal(
+                          index: n,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.xl, Gap.xs, Gap.sm),
+                            child: Row(children: [
+                              if (entry.key == HomeworkBucket.overdue) ...[
+                                Icon(Icons.error_rounded, size: 18, color: theme.colorScheme.error),
+                                const SizedBox(width: Gap.xs),
+                              ],
+                              Text(
+                                entry.key.title,
+                                style: theme.textTheme.titleSmall?.copyWith(color: entry.key == HomeworkBucket.overdue ? theme.colorScheme.error : null),
                               ),
-                            ),
+                              const SizedBox(width: Gap.sm),
+                              // число — в маленькой плашке: сразу видно, сколько заданий в разделе
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: entry.key == HomeworkBucket.overdue ? theme.colorScheme.errorContainer : theme.colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${entry.value.length}',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: entry.key == HomeworkBucket.overdue ? theme.colorScheme.onErrorContainer : theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ]),
                           ),
-                        ]),
+                        ),
                       ),
                       for (final (k, item) in entry.value.indexed)
-                        Reveal(
+                        // Отметили или удалили задание — карточки съезжаются на новые места, а не прыгают
+                        Glide(
                           key: ValueKey('rv-${showShared ? rowOf[item]!.id : item.id}'),
-                          index: n + k,
-                          child: showShared ? _GroupHomeworkTile(row: rowOf[item]!, done: item.done, canEdit: isEditor && showGroup, fromTeacher: showTeacher) : _HomeworkTile(item: item),
+                          child: Reveal(
+                            index: n + k,
+                            child: showShared ? _GroupHomeworkTile(row: rowOf[item]!, done: item.done, canEdit: isEditor && showGroup, fromTeacher: showTeacher) : _HomeworkTile(item: item),
+                          ),
                         ),
                     ],
                   ],
@@ -219,94 +232,40 @@ class _GroupHomeworkTile extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final styles = ref.watch(subjectStylesProvider);
     final tone = styles.tone(row.subject, theme.brightness);
+    final marks = ref.read(groupHomeworkDoneProvider.notifier);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Gap.sm),
-      child: Material(
-        color: done ? scheme.surfaceContainerLow : tone.container,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
-        clipBehavior: Clip.antiAlias,
-        child: AnimatedContainer(
-          duration: Motion.of(context, Motion.base),
-          decoration: BoxDecoration(border: Border(left: BorderSide(color: done ? scheme.outlineVariant : tone.accent, width: 6))),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.only(left: Gap.xs),
-              child: Semantics(
-                label: done ? 'Выполнено. Нажмите, чтобы вернуть' : 'Отметить выполненным',
-                child: _CheckPop(
-                  done: done,
-                  child: Checkbox(
-                  value: done,
-                  shape: const CircleBorder(),
-                  side: BorderSide(color: tone.accent, width: 2),
-                  activeColor: tone.accent,
-                  onChanged: (_) {
-                    done ? HapticFeedback.selectionClick() : HapticFeedback.lightImpact();
-                    ref.read(groupHomeworkDoneProvider.notifier).toggle(row.id);
-                  },
-                ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, Gap.md, Gap.xs, Gap.md),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  WordFitText(
-                    styles.name(row.subject),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: done ? scheme.onSurfaceVariant : tone.onContainer,
-                      decoration: done ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                  const SizedBox(height: Gap.xs),
-                  Text(row.text, style: theme.textTheme.bodyLarge?.copyWith(color: done ? scheme.onSurfaceVariant : scheme.onSurface)),
-                  const SizedBox(height: Gap.sm),
-                  Wrap(spacing: Gap.sm, runSpacing: Gap.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Icon(Icons.event_rounded, size: 16, color: scheme.onSurfaceVariant),
-                    Text(
-                      'к ${dateText(row.dueDate)}${row.kind == null ? '' : ' · ${row.kind!.title.toLowerCase()}'}',
-                      style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
-                      decoration: BoxDecoration(color: scheme.tertiaryContainer, borderRadius: BorderRadius.circular(8)),
-                      child: Text(
-                        fromTeacher ? 'от преподавателя${row.author == null ? '' : ': ${teacherFullName(row.author!, ref.watch(indexProvider).value?.teachers ?? const [])}'}' : 'от старосты',
-                        style: theme.textTheme.labelSmall?.copyWith(color: scheme.onTertiaryContainer),
-                      ),
-                    ),
-                    if (row.subgroup != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
-                        decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(8)),
-                        child: Text(
-                          'для ${_subgroupLabel(ref, row.subgroup!)}',
-                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSecondaryContainer),
-                        ),
-                      ),
-                  ]),
-                  GroupAttachmentStrip(files: row.files, color: tone.accent),
-                ]),
-              ),
-            ),
-            if (canEdit)
-              IconButton(
-                tooltip: 'Удалить для всей группы',
-                icon: Icon(Icons.delete_outline_rounded, color: scheme.onSurfaceVariant),
-                onPressed: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    await GroupEditorActions.of(context).deleteHomework(row.id);
-                  } on SharedApiException catch (e) {
-                    messenger.showSnackBar(SnackBar(content: Text(e.message)));
-                  }
-                },
-              ),
-          ]),
+    final teachers = ref.watch(indexProvider).value?.teachers ?? const <String>[];
+    return HomeworkCard(
+      subject: styles.name(row.subject),
+      tone: tone,
+      text: row.text,
+      due: 'к ${dateText(row.dueDate)}${row.kind == null ? '' : ' · ${row.kind!.title.toLowerCase()}'}',
+      done: done,
+      onToggle: () => marks.toggle(row.id),
+      tags: [
+        HomeworkTag(
+          fromTeacher ? 'от преподавателя${row.author == null ? '' : ': ${teacherFullName(row.author!, teachers)}'}' : 'от старосты',
+          background: scheme.tertiaryContainer,
+          color: scheme.onTertiaryContainer,
         ),
-      ),
+        if (row.subgroup != null)
+          HomeworkTag('для ${_subgroupLabel(ref, row.subgroup!)}', background: scheme.secondaryContainer, color: scheme.onSecondaryContainer),
+      ],
+      files: GroupAttachmentStrip(files: row.files, color: tone.accent),
+      action: !canEdit
+          ? null
+          : IconButton(
+              tooltip: 'Удалить для всей группы',
+              icon: Icon(Icons.delete_outline_rounded, color: scheme.onSurfaceVariant),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await GroupEditorActions.of(context).deleteHomework(row.id);
+                } on SharedApiException catch (e) {
+                  messenger.showSnackBar(SnackBar(content: Text(e.message)));
+                }
+              },
+            ),
     );
   }
 }
@@ -332,11 +291,11 @@ class _HomeworkTile extends ConsumerWidget {
     final styles = ref.watch(subjectStylesProvider);
     final tone = styles.tone(item.subject, theme.brightness);
 
+    final container = ProviderScope.containerOf(context);
+
     Future<void> toggle() async {
-      // лёгкая вибрация: при отметке «сделано» — щелчок, при возврате — слабее
-      item.done ? HapticFeedback.selectionClick() : HapticFeedback.lightImpact();
       await repo.setDone(item.id!, !item.done);
-      ref.invalidate(homeworkProvider);
+      container.invalidate(homeworkProvider); // через контейнер: отметка доходит, даже если вкладку уже закрыли
     }
 
     Future<void> remove() async {
@@ -344,134 +303,46 @@ class _HomeworkTile extends ConsumerWidget {
       ref.invalidate(homeworkProvider);
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Gap.sm),
-      child: Dismissible(
-        key: ValueKey('hw-${item.id}'),
-        background: _swipeBackground(context, Icons.check_rounded, 'Выполнено', Alignment.centerLeft, scheme.primaryContainer, scheme.onPrimaryContainer),
-        secondaryBackground: _swipeBackground(context, Icons.delete_outline_rounded, 'Удалить', Alignment.centerRight, scheme.errorContainer, scheme.onErrorContainer),
-        confirmDismiss: (direction) async {
-          if (direction == DismissDirection.startToEnd) {
-            await toggle();
-          } else {
-            await remove();
-          }
-          return false; // список перерисуется сам
-        },
-        child: Material(
-          color: item.done ? scheme.surfaceContainerLow : tone.container,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
-          clipBehavior: Clip.antiAlias,
-          child: AnimatedContainer(
-            duration: Motion.of(context, Motion.base),
-            // цветная полоса слева — граница карточки (без IntrinsicHeight, внутри есть LayoutBuilder)
-            decoration: BoxDecoration(border: Border(left: BorderSide(color: item.done ? scheme.outlineVariant : tone.accent, width: 6))),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                padding: const EdgeInsets.only(left: Gap.xs),
-                child: Semantics(
-                  label: item.done ? 'Выполнено. Нажмите, чтобы вернуть' : 'Отметить выполненным',
-                  child: _CheckPop(
-                    done: item.done,
-                    child: Checkbox(
-                      value: item.done,
-                      shape: const CircleBorder(),
-                      side: BorderSide(color: tone.accent, width: 2),
-                      activeColor: tone.accent,
-                      onChanged: (_) => toggle(),
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, Gap.md, Gap.xs, Gap.md),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    WordFitText(
-                      styles.name(item.subject),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: item.done ? scheme.onSurfaceVariant : tone.onContainer,
-                        decoration: item.done ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    const SizedBox(height: Gap.xs),
-                    Text(item.text, style: theme.textTheme.bodyLarge?.copyWith(color: item.done ? scheme.onSurfaceVariant : scheme.onSurface)),
-                    const SizedBox(height: Gap.sm),
-                    Row(children: [
-                      Icon(Icons.event_rounded, size: 16, color: scheme.onSurfaceVariant),
-                      const SizedBox(width: Gap.xs),
-                      Flexible(
-                        child: Text(
-                          'к ${dateText(item.dueDate)}${item.kind == null ? '' : ' · ${item.kind!.title.toLowerCase()}'}',
-                          style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ]),
-                    AttachmentStrip(attachments: item.attachments, color: tone.accent),
-                  ]),
-                ),
-              ),
-              // Кнопка вместо скрытых свайпов: «Удалить» доступно и без жестов
-              PopupMenuButton<String>(
-                tooltip: 'Действия с заданием',
-                icon: Icon(Icons.more_vert_rounded, color: scheme.onSurfaceVariant),
-                onSelected: (v) => v == 'delete' ? remove() : toggle(),
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'toggle', child: Text(item.done ? 'Вернуть в невыполненные' : 'Отметить выполненным')),
-                  const PopupMenuItem(value: 'delete', child: Text('Удалить')),
-                ],
-              ),
-            ]),
-          ),
+    return Dismissible(
+      key: ValueKey('hw-${item.id}'),
+      background: _swipeBackground(context, Icons.check_rounded, 'Выполнено', Alignment.centerLeft, scheme.primaryContainer, scheme.onPrimaryContainer),
+      secondaryBackground: _swipeBackground(context, Icons.delete_outline_rounded, 'Удалить', Alignment.centerRight, scheme.errorContainer, scheme.onErrorContainer),
+      confirmDismiss: (direction) async {
+        HapticFeedback.lightImpact();
+        await (direction == DismissDirection.startToEnd ? toggle() : remove());
+        return false; // список перерисуется сам
+      },
+      child: HomeworkCard(
+        subject: styles.name(item.subject),
+        tone: tone,
+        text: item.text,
+        due: 'к ${dateText(item.dueDate)}${item.kind == null ? '' : ' · ${item.kind!.title.toLowerCase()}'}',
+        done: item.done,
+        onToggle: toggle,
+        files: AttachmentStrip(attachments: item.attachments, color: tone.accent),
+        // Кнопка вместо скрытых свайпов: «Удалить» доступно и без жестов
+        action: PopupMenuButton<String>(
+          tooltip: 'Действия с заданием',
+          icon: Icon(Icons.more_vert_rounded, color: scheme.onSurfaceVariant),
+          onSelected: (v) => v == 'delete' ? remove() : toggle(),
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'toggle', child: Text(item.done ? 'Вернуть в невыполненные' : 'Отметить выполненным')),
+            const PopupMenuItem(value: 'delete', child: Text('Удалить')),
+          ],
         ),
       ),
     );
   }
 
   Widget _swipeBackground(BuildContext context, IconData icon, String label, Alignment alignment, Color color, Color onColor) => Container(
+        margin: const EdgeInsets.only(bottom: Gap.md),
         padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
         alignment: alignment,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(Radii.lg)),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(Radii.lg + 2)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, color: onColor),
           const SizedBox(width: Gap.sm),
           Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: onColor)),
         ]),
-      );
-}
-
-/// Когда задание отмечают выполненным, кружок на мгновение «хлопает» (чуть увеличивается и возвращается).
-class _CheckPop extends StatefulWidget {
-  const _CheckPop({required this.done, required this.child});
-  final bool done;
-  final Widget child;
-
-  @override
-  State<_CheckPop> createState() => _CheckPopState();
-}
-
-class _CheckPopState extends State<_CheckPop> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
-
-  @override
-  void didUpdateWidget(_CheckPop old) {
-    super.didUpdateWidget(old);
-    if (widget.done && !old.done && !MediaQuery.disableAnimationsOf(context)) _c.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ScaleTransition(
-        // 1 → 1,3 → 1: быстрый подъём и мягкий возврат
-        scale: TweenSequence<double>([
-          TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.3).chain(CurveTween(curve: Curves.easeOut)), weight: 30),
-          TweenSequenceItem(tween: Tween(begin: 1.3, end: 1.0).chain(CurveTween(curve: Curves.elasticOut)), weight: 70),
-        ]).animate(_c),
-        child: widget.child,
       );
 }

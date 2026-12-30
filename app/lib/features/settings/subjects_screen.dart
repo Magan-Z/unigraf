@@ -93,7 +93,7 @@ class _SubjectRow extends ConsumerWidget {
     // Здесь показываем настройки всегда (даже если выключатель выключен), чтобы их можно было готовить заранее
     final map = ref.watch(subjectStyleMapProvider).value ?? const {};
     final own = map[subject];
-    final preview = SubjectStyles(styles: map); // «как будет, если включить»
+    final preview = SubjectStyles(styles: map, colors: ref.watch(subjectColorsProvider)); // «как будет, если включить»
     final shown = preview.tone(subject, theme.brightness);
     final name = preview.name(subject);
     final hasOwn = own != null && !own.isEmpty;

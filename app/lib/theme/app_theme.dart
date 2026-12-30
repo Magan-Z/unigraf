@@ -78,20 +78,6 @@ ThemeData buildTheme(ColorScheme scheme) {
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: scheme.surfaceContainer,
-      surfaceTintColor: Colors.transparent,
-      indicatorColor: scheme.primaryContainer,
-      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
-      labelTextStyle: WidgetStateProperty.resolveWith((states) => text.labelMedium?.copyWith(
-            color: states.contains(WidgetState.selected) ? scheme.onSurface : scheme.onSurfaceVariant,
-          )),
-      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-            size: 24,
-            color: states.contains(WidgetState.selected) ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-          )),
-    ),
     chipTheme: ChipThemeData(
       side: BorderSide(color: scheme.outlineVariant),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.sm)),
@@ -127,8 +113,8 @@ ThemeData buildTheme(ColorScheme scheme) {
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: scheme.tertiaryContainer,
-      foregroundColor: scheme.onTertiaryContainer,
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
       elevation: 0,
       focusElevation: 0,
       hoverElevation: 0,
@@ -137,7 +123,7 @@ ThemeData buildTheme(ColorScheme scheme) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: scheme.surfaceContainerLow,
+      backgroundColor: isDark ? scheme.surfaceContainer : scheme.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl))),

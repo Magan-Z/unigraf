@@ -15,9 +15,10 @@ import '../../theme/tokens.dart';
 import 'homework_badge.dart';
 import 'press_scale.dart';
 import 'room_plate.dart';
+import 'surface_card.dart';
 import 'word_fit_text.dart';
 
-/// Подпись типа занятия («Лекция» / «Практика»). Смысл несёт слово, а не цвет.
+/// Тип занятия («Лекция» / «Практика») цветом предмета. Смысл несёт слово, а не цвет.
 class KindBadge extends StatelessWidget {
   const KindBadge(this.kind, {super.key, this.tone});
   final LessonKind kind;
@@ -39,18 +40,27 @@ class KindBadge extends StatelessWidget {
         ]),
       );
     }
-    final (bg, fg) = tone != null
-        ? (tone!.accent.withValues(alpha: 0.16), tone!.onContainer)
-        : (scheme.secondaryContainer, scheme.onSecondaryContainer);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.sm - 4)),
-      child: Text(kind.title, style: theme.textTheme.labelMedium?.copyWith(color: fg)),
+    return Text(
+      kind.title,
+      style: theme.textTheme.labelMedium?.copyWith(fontSize: 13, color: tone?.strong ?? scheme.onSurfaceVariant, fontWeight: FontWeight.w700, letterSpacing: 0),
     );
   }
 }
 
-/// Одна пара. [timeLabel] — подпись со временем (в списке «Неделя»); в ленте «Сегодня» время стоит слева, там null.
+/// Поля внутри карточки пары.
+const double _pad = Gap.lg;
+
+/// Что с парой прямо сейчас: идёт (с полоской и отсчётом) или она ближайшая.
+class LessonMoment {
+  const LessonMoment({required this.isCurrent, required this.status, this.progress = 0});
+  final bool isCurrent;
+
+  /// «до конца 39 мин» или «через 25 минут».
+  final String status;
+  final double progress;
+}
+
+/// Карточка пары для «Сегодня» и «Поиска». [timeLabel] — время первой строкой, [moment] — отметка «Идёт сейчас» или «Дальше».
 class LessonTile extends ConsumerWidget {
   const LessonTile({
     super.key,
@@ -59,7 +69,7 @@ class LessonTile extends ConsumerWidget {
     this.timeLabel,
     this.teacher,
     this.room,
-    this.highlighted = false,
+    this.moment,
     this.dimmed = false,
     this.note,
     this.homework = LessonHomework.none,
@@ -68,18 +78,14 @@ class LessonTile extends ConsumerWidget {
     this.withGroups = const [],
     this.onLongPress,
     this.onTap,
-    this.dense = false,
   });
-
-  /// Компактная карточка (экран «Неделя»): предмет мельче и спокойнее, чтобы заголовок дня был главнее.
-  final bool dense;
 
   final String? timeLabel;
   final String subject;
   final LessonKind kind;
   final String? teacher;
   final String? room;
-  final bool highlighted;
+  final LessonMoment? moment;
   final bool dimmed;
   final String? note;
   /// ДЗ к этой паре (из трёх источников): на карточке рисуется значок-закладка.
@@ -99,98 +105,93 @@ class LessonTile extends ConsumerWidget {
     // Свои название и цвет предмета (если пользователь их задал в настройках)
     final styles = ref.watch(subjectStylesProvider);
     final tone = styles.tone(subject, theme.brightness);
-    final textColor = scheme.onSurface;
+    final current = moment?.isCurrent ?? false;
+    final variant = scheme.onSurfaceVariant;
 
-    final card = Material(
-      color: tone.container,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(kNextDesign ? Radii.lg + 2 : Radii.lg),
-        side: highlighted ? BorderSide(color: tone.accent, width: 2.5) : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
+    final time = Wrap(spacing: Gap.sm, runSpacing: Gap.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (timeLabel != null)
+        Text(timeLabel!, style: theme.textTheme.titleSmall?.copyWith(color: current ? scheme.onSurface : variant, letterSpacing: 0)),
+      if (moment != null) FittedBox(fit: BoxFit.scaleDown, child: _MomentPill(isCurrent: current)),
+    ]);
+    final about = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      WordFitText(styles.name(subject), style: (current ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)?.copyWith(color: scheme.onSurface)),
+      const SizedBox(height: 5),
+      Wrap(spacing: 6, runSpacing: Gap.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        KindBadge(kind, tone: tone),
+        if (teacher != null) Text(teacher!, style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, color: scheme.onSurface)),
+        if (withGroups.isNotEmpty)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.groups_rounded, size: 16, color: variant),
+            const SizedBox(width: 2),
+            Text('+${withGroups.length}', style: theme.textTheme.labelMedium?.copyWith(color: variant)),
+          ]),
+      ]),
+    ]);
+
+    final body = LayoutBuilder(builder: (context, box) {
+      final plate = room == null
+          ? null
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.45),
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: RoomPlate(room: room!, tone: tone, size: current ? 28 : 24, pop: note != null)),
+            );
+      // Место под значок ДЗ в правом верхнем углу карточки
+      final badge = homework.isEmpty ? 0.0 : HomeworkBadge.reserved - _pad;
+      // При крупном шрифте или в узкой карточке табличка уходит под текст, а не сжимает его
+      if (MediaQuery.textScalerOf(context).scale(1) > 1.3 || box.maxWidth < 210) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(minHeight: badge > 0 ? HomeworkBadge.size : 0),
+            child: Padding(padding: EdgeInsets.only(right: badge), child: time),
+          ),
+          const SizedBox(height: 6),
+          about,
+          if (plate != null) Padding(padding: const EdgeInsets.only(top: Gap.sm), child: plate),
+        ]);
+      }
+      return Row(crossAxisAlignment: homework.isEmpty ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: plate == null ? badge : 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [time, const SizedBox(height: 6), about]),
+          ),
+        ),
+        if (plate != null) ...[
+          const SizedBox(width: Gap.md),
+          Padding(padding: EdgeInsets.only(top: homework.isEmpty ? 0 : HomeworkBadge.size + 2), child: plate),
+        ],
+      ]);
+    });
+
+    final card = SurfaceCard(
+      lifted: current,
+      tint: current ? tone.accent : null,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
-        child: DecoratedBox(
-          // цветная полоса слева — граница, а не отдельный блок: так карточка не зависит от IntrinsicHeight
-          // Новый вид: без толстой полосы слева (цвет предмета уже есть на точке ленты и на табличке аудитории)
-          decoration: kNextDesign ? const BoxDecoration() : BoxDecoration(border: Border(left: BorderSide(color: tone.accent, width: 6))),
-          child: Stack(children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(kNextDesign ? Gap.lg + 2 : Gap.lg, dense ? 10 : Gap.md, Gap.md, dense ? 10 : Gap.md),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  // Название и время не заезжают под значок ДЗ; блок не ниже значка, чтобы нижняя строка не упиралась в его «хвост»
-                  ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: homework.isEmpty ? 0 : HomeworkBadge.top + HomeworkBadge.size - Gap.md),
-                    child: Padding(
-                      padding: EdgeInsets.only(right: homework.isEmpty ? 0 : HomeworkBadge.reserved - Gap.md),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        if (timeLabel != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: Gap.xs),
-                            child: Text(timeLabel!, style: theme.textTheme.labelMedium?.copyWith(color: tone.onContainer)),
-                          ),
-                        WordFitText(
-                          styles.name(subject),
-                          style: dense
-                              ? theme.textTheme.titleMedium?.copyWith(color: textColor, fontSize: 15, fontWeight: FontWeight.w600)
-                              : theme.textTheme.titleMedium?.copyWith(color: textColor),
-                        ),
-                      ]),
-                    ),
-                  ),
-                  const SizedBox(height: Gap.sm),
-                  // Нижняя строка: тип и преподаватель слева, «табличка» с аудиторией справа
-                  LayoutBuilder(builder: (context, box) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Expanded(
-                      child: Wrap(spacing: Gap.sm, runSpacing: Gap.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        KindBadge(kind, tone: tone),
-                        if (teacher != null) Text(teacher!, style: (dense ? theme.textTheme.bodySmall : theme.textTheme.bodyMedium)?.copyWith(color: scheme.onSurfaceVariant)),
-                        if (withGroups.isNotEmpty)
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.groups_rounded, size: 16, color: scheme.onSurfaceVariant),
-                            const SizedBox(width: 2),
-                            Text('+${withGroups.length}', style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                          ]),
-                      ]),
-                    ),
-                    if (room != null) ...[
-                      const SizedBox(width: Gap.sm),
-                      // Крупная табличка при крупном системном шрифте сжимается, но не занимает больше 62 % строки
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: RoomPlate(room: room!, tone: tone, size: 23, pop: kNextDesign && note != null),
-                        ),
-                      ),
-                    ],
-                  ])),
-                  if (note != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Gap.sm),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.edit_note_rounded, size: 16, color: tone.onContainer),
-                        const SizedBox(width: Gap.xs),
-                        Flexible(child: Text(note!, style: theme.textTheme.bodySmall?.copyWith(color: tone.onContainer))),
-                      ]),
-                    ),
-                  if (footer != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Gap.sm),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Icon(Icons.groups_rounded, size: 16, color: scheme.onSurfaceVariant),
-                        const SizedBox(width: Gap.xs),
-                        Flexible(child: Text(footer!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant))),
-                      ]),
-                    ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(_pad, 13, _pad, 13),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            body,
+            if (moment != null) _MomentLine(moment: moment!, tone: tone),
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.only(top: Gap.sm),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.edit_note_rounded, size: 16, color: tone.strong),
+                  const SizedBox(width: Gap.xs),
+                  Flexible(child: Text(note!, style: theme.textTheme.bodySmall?.copyWith(color: tone.strong))),
                 ]),
               ),
-            ),
-            ]),
+            if (footer != null)
+              Padding(
+                padding: const EdgeInsets.only(top: Gap.sm),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.groups_rounded, size: 16, color: variant),
+                  const SizedBox(width: Gap.xs),
+                  Flexible(child: Text(footer!, style: theme.textTheme.bodySmall?.copyWith(color: variant))),
+                ]),
+              ),
           ]),
         ),
       ),
@@ -199,9 +200,10 @@ class LessonTile extends ConsumerWidget {
     final tile = Semantics(
       container: true,
       label: joinSentences(
-        '${timeLabel != null ? '$timeLabel, ' : ''}$subject, ${kind.title}'
+        '${moment == null ? '' : moment!.isCurrent ? 'Сейчас: ' : 'Дальше: '}${timeLabel != null ? '$timeLabel, ' : ''}$subject, ${kind.title}'
         '${room != null ? ', аудитория $room' : ''}${teacher != null ? ', $teacher' : ''}',
         [
+          ?moment?.status,
           if (withGroups.isNotEmpty) 'Вместе с группами: ${withGroups.join(', ')}',
           if (!homework.isEmpty) homework.allDone ? 'Домашнее задание выполнено' : 'Есть домашнее задание: ${homework.open}',
           ?note,
@@ -217,11 +219,9 @@ class LessonTile extends ConsumerWidget {
           duration: Motion.of(context, Motion.base),
           foregroundDecoration: BoxDecoration(
             color: scheme.surface.withValues(alpha: dimmed ? 0.45 : 0),
-            borderRadius: BorderRadius.circular(Radii.lg),
+            borderRadius: BorderRadius.circular(Radii.lg + 2),
           ),
-          child: kNextDesign
-              ? PressScale(child: note != null ? _AttentionGlow(color: scheme.tertiary, radius: Radii.lg + 2, child: card) : card)
-              : card,
+          child: PressScale(child: note != null ? _AttentionGlow(color: scheme.tertiary, radius: Radii.lg + 2, child: card) : card),
         ),
       ),
     );
@@ -237,6 +237,79 @@ class LessonTile extends ConsumerWidget {
         child: HomeworkBadge(homework: homework, onPressed: onHomework!),
       ),
     ]);
+  }
+}
+
+/// «Идёт сейчас» / «Дальше».
+class _MomentPill extends StatelessWidget {
+  const _MomentPill({required this.isCurrent});
+  final bool isCurrent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (bg, fg) = isCurrent ? (scheme.tertiaryContainer, scheme.onTertiaryContainer) : (scheme.primaryContainer, scheme.onPrimaryContainer);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (isCurrent) ...[
+          Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: scheme.tertiary)),
+          const SizedBox(width: 6),
+        ],
+        Text(isCurrent ? 'Идёт сейчас' : 'Дальше', style: theme.textTheme.labelMedium?.copyWith(color: fg, letterSpacing: 0)),
+      ]),
+    );
+  }
+}
+
+/// Низ карточки: у идущей пары полоска и «до конца 39 мин», у ближайшей только «через 25 минут».
+class _MomentLine extends StatelessWidget {
+  const _MomentLine({required this.moment, required this.tone});
+  final LessonMoment moment;
+  final SubjectTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.md),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (moment.isCurrent) ...[
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: moment.progress),
+            duration: Motion.of(context, const Duration(milliseconds: 700)),
+            curve: kEaseOutExpo,
+            builder: (context, value, _) => LinearProgressIndicator(
+              value: value,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(999),
+              color: tone.accent,
+              backgroundColor: tone.accent.withValues(alpha: 0.16),
+            ),
+          ),
+          const SizedBox(height: 7),
+        ],
+        // Минута сменилась: прежняя подпись уходит вверх, новая поднимается снизу
+        ClipRect(
+          child: AnimatedSwitcher(
+            duration: Motion.of(context, const Duration(milliseconds: 280)),
+            switchInCurve: kEaseOutExpo,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(begin: Offset(0, child.key == ValueKey(moment.status) ? 0.6 : -0.6), end: Offset.zero).animate(animation),
+                child: child,
+              ),
+            ),
+            layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+            child: Text(moment.status, key: ValueKey(moment.status), style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+          ),
+        ),
+      ]),
+    );
   }
 }
 

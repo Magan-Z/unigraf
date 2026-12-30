@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app_state.dart';
 import '../../domain/subject_styles.dart';
 import '../../theme/subject_palette.dart';
+import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 
 /// Возвращает true, если что-то сохранено или сброшено.
@@ -17,9 +18,10 @@ Future<bool> showSubjectStyleEditor(BuildContext context, String subject) async 
   if (!context.mounted) return false;
   final result = await showModalBottomSheet<_Result>(
     context: context,
+    sheetAnimationStyle: kSheetMotion,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _Editor(subject: subject, initial: current),
+    builder: (_) => _Editor(subject: subject, initial: current, automatic: container.read(subjectColorsProvider)[subject]),
   );
   if (result == null) return false;
   final repo = container.read(subjectStylesRepositoryProvider);
@@ -39,9 +41,12 @@ class _Result {
 }
 
 class _Editor extends StatefulWidget {
-  const _Editor({required this.subject, this.initial});
+  const _Editor({required this.subject, this.initial, this.automatic});
   final String subject;
   final SubjectStyle? initial;
+
+  /// Номер цвета, который предмет получает сам (null — по названию).
+  final int? automatic;
 
   @override
   State<_Editor> createState() => _EditorState();
@@ -63,7 +68,7 @@ class _EditorState extends State<_Editor> {
     final scheme = theme.colorScheme;
     final brightness = theme.brightness;
     final previewName = _name.text.trim().isEmpty ? widget.subject : _name.text.trim();
-    final previewTone = _color == null ? subjectTone(widget.subject, brightness) : subjectToneByIndex(_color!, brightness);
+    final previewTone = subjectToneByIndex(_color ?? widget.automatic ?? stableHash(widget.subject), brightness);
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

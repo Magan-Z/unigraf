@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import 'press_scale.dart';
+import 'surface_card.dart';
 
 class Segment<T> {
   const Segment(this.value, this.label, {this.icon});
@@ -54,11 +55,8 @@ class SlidingSegments<T> extends StatelessWidget {
 
     // Material, а не Container: иначе всплеск от нажатия прячется под фоном
     return Material(
-      color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.md),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
+      color: Color.alphaBlend(scheme.primaryContainer.withValues(alpha: 0.6), cardColor(scheme)),
+      shape: const StadiumBorder(),
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: Stack(
@@ -78,8 +76,9 @@ class SlidingSegments<T> extends StatelessWidget {
                       bottom: 0,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(Radii.sm),
+                          color: scheme.primary,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.22), blurRadius: 8, offset: const Offset(0, 2))],
                         ),
                       ),
                     ),
@@ -98,7 +97,7 @@ class SlidingSegments<T> extends StatelessWidget {
                       child: PressScale(
                         scale: 0.96,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(Radii.sm),
+                          borderRadius: BorderRadius.circular(999),
                           onTap: () {
                             if (i == index) return;
                             HapticFeedback.selectionClick();
@@ -122,7 +121,7 @@ class SlidingSegments<T> extends StatelessWidget {
                                         : const Duration(milliseconds: 220),
                                     style: labelStyle.copyWith(
                                       color: i == index
-                                          ? scheme.onPrimaryContainer
+                                          ? scheme.onPrimary
                                           : scheme.onSurfaceVariant,
                                     ),
                                     child: Row(
@@ -133,7 +132,7 @@ class SlidingSegments<T> extends StatelessWidget {
                                             segments[i].icon,
                                             size: 18,
                                             color: i == index
-                                                ? scheme.onPrimaryContainer
+                                                ? scheme.onPrimary
                                                 : scheme.onSurfaceVariant,
                                           ),
                                           const SizedBox(width: 6),

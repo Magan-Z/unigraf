@@ -65,7 +65,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         );
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, Gap.xl),
+          padding: EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, Gap.xl + MediaQuery.paddingOf(context).bottom),
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
@@ -704,7 +704,7 @@ class _LessonList extends StatelessWidget {
             ),
             index: i + 2,
             child: Padding(
-              padding: const EdgeInsets.only(bottom: Gap.sm),
+              padding: const EdgeInsets.only(bottom: Gap.md),
               child: LessonTile(
                 timeLabel:
                     '${index.bells[l.pair - 1].startText}–${index.bells[l.pair - 1].endText} · ${l.pair} пара',

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting.dart';
 import '../../domain/lesson_homework.dart';
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import 'press_scale.dart';
 
@@ -91,7 +90,7 @@ class HomeworkBadge extends StatelessWidget {
           width: size,
           height: size,
           child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-            kNextDesign ? PressScale(scale: 0.94, child: tile) : tile,
+            PressScale(scale: 0.94, child: tile),
             if (!done && count > 1)
               Positioned(
                 top: (size - visual) / 2 - 6,

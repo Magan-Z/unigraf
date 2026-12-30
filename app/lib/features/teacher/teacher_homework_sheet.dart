@@ -16,6 +16,7 @@ import '../../domain/models.dart';
 import '../../domain/teacher.dart';
 import '../../domain/teacher_homework.dart';
 import '../../teacher_actions.dart';
+import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import '../homework/homework_form_widgets.dart';
 import 'teacher_code_dialog.dart';
@@ -31,6 +32,7 @@ Future<void> showTeacherHomeworkSheet(BuildContext context, {String? subject, Te
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: kSheetMotion,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _TeacherHomeworkSheet(initialSubject: subject, editing: editing),
@@ -108,6 +110,7 @@ class _TeacherHomeworkSheetState extends ConsumerState<_TeacherHomeworkSheet> {
     final picker = ref.read(attachmentPickerProvider);
     final source = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: kSheetMotion,
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

@@ -28,7 +28,6 @@ import 'package:unigraf/data/local/database.dart';
 import 'package:unigraf/data/repositories/schedule_repository.dart';
 import 'package:unigraf/main.dart';
 import 'package:unigraf/theme/brand_colors.dart';
-import 'package:unigraf/theme/next_design.dart';
 import 'package:unigraf/update_check.dart';
 import 'package:unigraf/features/week/week_screen.dart' show weekRangeText;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,24 +84,39 @@ class _TwoTeachersAssets extends DiskAssets {
   }
 }
 
+/// «Настройки» → вложенная страница.
+Future<void> _openSettings(WidgetTester tester, [String? page]) async {
+  await tester.tap(find.text('Настройки').last);
+  await _settle(tester);
+  if (page == null) return;
+  await tester.tap(find.text(page));
+  await _settle(tester);
+}
+
+Future<void> _back(WidgetTester tester) async {
+  await tester.pageBack();
+  await _settle(tester);
+}
+
 void main() {
   const profile = {'form': 'ofo', 'groupId': 'ofo-1-bi-25', 'subgroup': 1, 'pe': 'male'};
 
-  testWidgets('Два преподавателя в одной паре: в «Сейчас» оба кабинета, в списке две карточки, пар столько же', (tester) async {
+  testWidgets('Два преподавателя в одной паре: две карточки, отсчёт один, пар столько же', (tester) async {
     await _start(tester, prefs: profile);
     final summary = tester.widgetList<Text>(find.textContaining(RegExp(r'^\d пар'))).map((t) => t.data).toList();
     expect(summary, isNotEmpty);
 
     await _start(tester, prefs: profile, assets: _TwoTeachersAssets());
-    expect(find.text('2-05, 4-07'), findsOneWidget); // карточка «Сейчас»
+    expect(find.text('2-05'), findsOneWidget);
     expect(find.text('4-07'), findsOneWidget); // вторая карточка в списке
-    expect(find.textContaining('Второй П.П.'), findsNWidgets(2));
+    expect(find.text('Идёт сейчас'), findsOneWidget);
+    expect(find.textContaining('Второй П.П.'), findsOneWidget);
     expect(tester.widgetList<Text>(find.textContaining(RegExp(r'^\d пар'))).map((t) => t.data).toList(), summary);
 
     // Нажали на одну из двух карточек — действия идут над парой целиком, с обоими преподавателями
     await tester.tap(find.text('4-07'));
     await _settle(tester);
-    expect(find.textContaining('Второй П.П.'), findsNWidgets(3)); // карточка «Сейчас», вторая карточка и заголовок меню
+    expect(find.textContaining('Второй П.П.'), findsNWidgets(2)); // вторая карточка и строка меню
     expect(find.text('2-05, 4-07'), findsNWidgets(1));
   });
 
@@ -131,7 +145,7 @@ void main() {
   testWidgets('«Сегодня» 07.10.2026 13:30: идёт ТП в 2-05, дальше ЧТК практика 2-15', (tester) async {
     await _start(tester, prefs: profile);
     expect(find.text('2 неделя'), findsOneWidget);
-    expect(find.text(kNextDesign ? 'Идёт сейчас' : 'СЕЙЧАС'), findsOneWidget);
+    expect(find.text('Идёт сейчас'), findsOneWidget);
     expect(find.text('Технологическое предпринимательство'), findsWidgets);
     expect(find.text('2-05'), findsWidgets);
     expect(find.text('ЧТК и этика'), findsOneWidget);
@@ -139,12 +153,26 @@ void main() {
     expect(find.text('Кураторский час'), findsNothing); // он только на 1 неделе
   });
 
-  // Только для тестовой сборки (flutter test --dart-define=NEXT_DESIGN=true): новые подсказки и заполнение линии времени
-  testWidgets('Новый вид: в карточке «Сейчас» есть подсказка, что дальше', (tester) async {
+  testWidgets('Идущая пара показана один раз: отметка и отсчёт прямо в её карточке, прошедшие пары без отметок', (tester) async {
     await _start(tester, prefs: profile);
-    expect(find.textContaining('Дальше в '), findsOneWidget);
-    expect(find.textContaining('ЧТК и этика'), findsWidgets);
-  }, skip: !kNextDesign);
+    expect(find.text('Технологическое предпринимательство'), findsOneWidget);
+    expect(find.text('до конца 1 ч'), findsOneWidget); // 13:30, пара до 14:30
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('Нажали на далёкий день: дни между ними не строятся, открывается нужный', (tester) async {
+    await _start(tester, prefs: profile); // среда 7 октября
+    await tester.tap(find.bySemanticsLabel(RegExp('^Суббота, 10 октября')));
+    await _settle(tester);
+    expect(find.textContaining('суббота, 10 октября'), findsOneWidget);
+    await tester.tap(find.byTooltip('Предыдущий день'));
+    await _settle(tester);
+    expect(find.textContaining('пятница, 9 октября'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Сегодня'));
+    await _settle(tester);
+    expect(find.textContaining('среда, 7 октября'), findsOneWidget);
+    expect(find.text('Идёт сейчас'), findsOneWidget);
+  });
 
   testWidgets('«Неделя»: 1 неделя содержит кураторский час, 2 неделя — нет', (tester) async {
     await _start(tester, prefs: profile);
@@ -263,15 +291,20 @@ void main() {
     // по умолчанию — «Океан» (цвета логотипа)
     expect(primary(), BrandColors.scheme(AppPalette.ocean, Brightness.light).primary);
 
+    await tester.tap(find.text('Цвет'));
+    await _settle(tester);
     await tester.tap(find.text('Петроль'));
     await _settle(tester);
     expect(primary(), BrandColors.scheme(AppPalette.petrol, Brightness.light).primary);
     expect((await SharedPreferences.getInstance()).getString('palette'), 'petrol');
 
     // Тёмная тема + чёрный фон
+    await _back(tester);
     await tester.tap(find.text('Тема').first);
     await _settle(tester);
     await tester.tap(find.text('Тёмная'));
+    await _settle(tester);
+    await tester.tap(find.text('Цвет'));
     await _settle(tester);
     await tester.tap(find.text('Чёрный фон'));
     await _settle(tester);
@@ -300,12 +333,10 @@ void main() {
     expect(gateway.lastPlan.map((n) => n.title), contains('Этика → 2-15'));
 
     // Выключаем в настройках — возвращается название из расписания
-    await tester.tap(find.text('Настройки').last);
-    await _settle(tester);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
-    await _settle(tester);
+    await _openSettings(tester, 'Предметы');
     await tester.tap(find.text('Свои названия и цвета'));
     await _settle(tester);
+    await _back(tester);
     await tester.tap(find.text('Сегодня').last);
     await _settle(tester);
     expect(find.text('ЧТК и этика'), findsWidgets);
@@ -412,13 +443,6 @@ void main() {
       throw StateError('нет группы');
     }
 
-    Future<void> openSettingsAndScrollTo(WidgetTester tester, String text) async {
-      await tester.tap(find.text('Настройки').last);
-      await _settle(tester);
-      await tester.dragUntilVisible(find.text(text), find.byType(Scrollable).first, const Offset(0, -300));
-      await _settle(tester);
-    }
-
     testWidgets('студент видит правку старосты (аудитория 3-33, пометка), а правки к старому расписанию — нет', (tester) async {
       final backend = FakeBackend(hash: groupHash());
       backend.overrides['o1'] = backend.override(); // 7 октября, 4 пара: аудитория 3-33
@@ -440,9 +464,10 @@ void main() {
       await _settle(tester);
       expect(find.text('3-33'), findsWidgets);
 
-      await openSettingsAndScrollTo(tester, 'Правки и ДЗ старосты');
+      await _openSettings(tester, 'Староста и группа');
       await tester.tap(find.text('Правки и ДЗ старосты'));
       await _settle(tester);
+      await _back(tester);
       await tester.tap(find.text('Сегодня').last);
       await _settle(tester);
       expect(find.text('3-33'), findsNothing);
@@ -472,7 +497,7 @@ void main() {
     testWidgets('староста: неверный код — ошибка; верный код (регистр не важен) — режим старосты', (tester) async {
       final backend = FakeBackend(hash: groupHash());
       await _start(tester, prefs: profile, sharedApi: backend.api());
-      await openSettingsAndScrollTo(tester, 'Я староста');
+      await _openSettings(tester, 'Староста и группа');
 
       await tester.tap(find.text('Я староста'));
       await _settle(tester);
@@ -747,8 +772,8 @@ void main() {
       await _settle(tester);
 
       expect(backend.overrides.values.where((o) => o['deleted'] != true), hasLength(2)); // отмена + новое место
-      expect(find.text('16:20'), findsOneWidget);
-      expect(find.text('14:40'), findsNothing);
+      expect(find.text('16:20–17:50'), findsOneWidget);
+      expect(find.text('14:40–16:10'), findsNothing);
 
       // убираем правку с перенесённой пары
       await tester.longPress(find.text('ЧТК и этика').last);
@@ -758,8 +783,8 @@ void main() {
       await _settle(tester);
 
       expect(backend.overrides.values.where((o) => o['deleted'] != true), isEmpty); // убрались обе правки
-      expect(find.text('14:40'), findsOneWidget); // ЧТК снова на 4 паре
-      expect(find.text('16:20'), findsNothing);
+      expect(find.text('14:40–16:10'), findsOneWidget); // ЧТК снова на 4 паре
+      expect(find.text('16:20–17:50'), findsNothing);
       expect(find.text('перенесено'), findsNothing);
     });
 
@@ -786,7 +811,7 @@ void main() {
       expect(backend.overrides.values.where((o) => o['deleted'] != true), isEmpty);
       await tester.tapAt(const Offset(10, 10));
       await _settle(tester);
-      expect(find.text('14:40'), findsOneWidget);
+      expect(find.text('14:40–16:10'), findsOneWidget);
     });
 
     testWidgets('«Своя пара»: под полями появляются подсказки из расписания, нажатие подставляет значение', (tester) async {
@@ -1701,8 +1726,7 @@ void main() {
   testWidgets('Уведомления: если разрешения нет, кнопка в настройках открывает настройки телефона', (tester) async {
     final gateway = FakeGateway()..grantOnRequest = false; // пользователь отказал
     await _start(tester, prefs: {...profile, 'notificationAskCount': 2}, gateway: gateway);
-    await tester.tap(find.text('Настройки').last);
-    await _settle(tester);
+    await _openSettings(tester, 'Уведомления');
     expect(gateway.permissionRequests, 0, reason: 'после двух вопросов при запуске больше не спрашиваем');
 
     await tester.tap(find.text('Разрешить уведомления'));
@@ -1817,8 +1841,8 @@ void main() {
     await _settle(tester);
 
     // Время 5 пары — 16:20 (раньше ЧТК была в 14:40)
-    expect(find.text('16:20'), findsOneWidget);
-    expect(find.text('14:40'), findsNothing);
+    expect(find.text('16:20–17:50'), findsOneWidget);
+    expect(find.text('14:40–16:10'), findsNothing);
     expect(find.text('перенесено'), findsOneWidget);
     // Напоминание теперь за 10 минут до 16:20, то есть в 16:10 (13:10 UTC)
     expect(gateway.lastPlan.first.title, 'ЧТК и этика → 2-15');
@@ -1852,9 +1876,12 @@ void main() {
 
     testWidgets('Настройки преподавателя: свои предметы и уже разрешённые уведомления', (tester) async {
       await _start(tester, prefs: teacherPrefs);
-      await tester.tap(find.text('Настройки').last);
-      await _settle(tester);
+      await _openSettings(tester, 'Предметы');
       expect(find.text('Название и цвет каждого вашего предмета'), findsOneWidget);
+      await _back(tester);
+      await tester.tap(find.text('Уведомления'));
+      await _settle(tester);
+      expect(find.text('Напоминание перед парой'), findsOneWidget);
       expect(find.text('Разрешить уведомления'), findsNothing);
     });
 
@@ -1987,7 +2014,8 @@ void main() {
       await _start(tester, prefs: profile);
       expect(find.text('ЧТК и этика'), findsWidgets);
 
-      await tester.tap(find.text('Настройки').last);
+      await _openSettings(tester);
+      await tester.tap(find.text('1 БИ-25'));
       await _settle(tester);
       await tester.tap(find.text('Я преподаватель'));
       await _settle(tester);
@@ -1997,16 +2025,19 @@ void main() {
       await _settle(tester);
 
       // теперь расписание преподавателя
+      if (find.byType(BackButton).evaluate().isNotEmpty) await _back(tester);
       await tester.tap(find.text('Сегодня').last);
       await _settle(tester);
       expect(find.textContaining('1\u00A0БИ-25'), findsWidgets);
       expect(find.text('ЧТК и этика'), findsNothing);
 
-      await tester.tap(find.text('Настройки').last);
+      await _openSettings(tester);
+      await tester.tap(find.text('режим преподавателя'));
       await _settle(tester);
       expect(find.text('Режим студента'), findsOneWidget);
       await tester.tap(find.text('Режим студента'));
       await _settle(tester);
+      await _back(tester);
       await tester.tap(find.text('Сегодня').last);
       await _settle(tester);
       expect(find.text('ЧТК и этика'), findsWidgets); // группа студента на месте

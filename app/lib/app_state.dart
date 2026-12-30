@@ -30,6 +30,7 @@ import 'domain/diff_summary.dart';
 import 'domain/homework.dart';
 import 'domain/models.dart';
 import 'domain/subject_styles.dart';
+import 'theme/subject_palette.dart' show distinctColors;
 import 'domain/teacher.dart';
 import 'domain/teacher_homework.dart';
 import 'domain/week_view.dart';
@@ -404,11 +405,17 @@ final subjectStylesRepositoryProvider = Provider<SubjectStylesRepository>((ref) 
 /// Сохранённые настройки предметов. После изменения вызываем ref.invalidate(subjectStyleMapProvider).
 final subjectStyleMapProvider = FutureProvider<Map<String, SubjectStyle>>((ref) => ref.watch(subjectStylesRepositoryProvider).all());
 
+/// Разные цвета предметам моего расписания: соседние пары не сливаются.
+final subjectColorsProvider = Provider<Map<String, int>>((ref) {
+  final schedule = ref.watch(myScheduleProvider.select((v) => v.value?.schedule));
+  return schedule == null ? const {} : distinctColors([for (final l in schedule.lessons) l.subject]);
+});
+
 /// То, чем пользуются экраны: настройки + выключатель из «Настройки → Предметы».
 final subjectStylesProvider = Provider<SubjectStyles>((ref) {
   final enabled = ref.watch(settingsProvider.select((s) => s.customSubjects));
   final map = ref.watch(subjectStyleMapProvider).value ?? const {};
-  return SubjectStyles(enabled: enabled, styles: map);
+  return SubjectStyles(enabled: enabled, styles: map, colors: ref.watch(subjectColorsProvider));
 });
 
 // ---------- общие данные группы (староста) ----------

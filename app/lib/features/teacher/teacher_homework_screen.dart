@@ -14,6 +14,7 @@ import '../../theme/tokens.dart';
 import '../common/empty_state.dart';
 import '../common/illustrations.dart';
 import '../common/reveal.dart';
+import '../common/surface_card.dart';
 import '../common/word_fit_text.dart';
 import '../homework/attachment_widgets.dart';
 import 'teacher_code_dialog.dart';
@@ -48,10 +49,13 @@ class TeacherHomeworkScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showTeacherHomeworkSheet(context),
-        icon: const Icon(Icons.send_rounded),
-        label: const Text('Отправить ДЗ'),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom), // над стеклянной панелью
+        child: FloatingActionButton.extended(
+          onPressed: () => showTeacherHomeworkSheet(context),
+          icon: const Icon(Icons.send_rounded),
+          label: const Text('Отправить ДЗ'),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -62,7 +66,7 @@ class TeacherHomeworkScreen extends ConsumerWidget {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, 104),
+          padding: EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, 88 + MediaQuery.paddingOf(context).bottom),
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
@@ -204,17 +208,14 @@ class _SentTile extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: Gap.sm),
-      child: Material(
-        color: tone.container,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
-        clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.only(bottom: Gap.md),
+      child: SurfaceCard(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.xs, Gap.md),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                WordFitText(styles.name(batch.subject), style: theme.textTheme.titleSmall?.copyWith(color: tone.onContainer)),
+                WordFitText(styles.name(batch.subject), style: theme.textTheme.titleSmall?.copyWith(color: tone.strong)),
                 const SizedBox(height: Gap.xs),
                 Text(batch.text, style: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurface)),
                 const SizedBox(height: Gap.sm),
@@ -233,7 +234,7 @@ class _SentTile extends ConsumerWidget {
                   for (final t in batch.targets)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
-                      decoration: BoxDecoration(color: scheme.surface.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(8)),
+                      decoration: BoxDecoration(color: tone.container, borderRadius: BorderRadius.circular(8)),
                       child: Text(label(t), style: theme.textTheme.labelSmall?.copyWith(color: tone.onContainer)),
                     ),
                 ]),

@@ -14,12 +14,15 @@ import '../domain/notification_plan.dart';
 import '../theme/next_design.dart';
 import '../theme/tokens.dart';
 import '../usage_ping.dart';
+import 'common/ambient_glow.dart';
+import 'common/glass_nav_bar.dart';
 import 'update_banner.dart';
 import '../widget_bridge/deep_links.dart';
 import 'homework/add_homework_sheet.dart';
 import 'homework/homework_screen.dart';
 import 'teacher/teacher_homework_screen.dart';
 import 'search/search_screen.dart';
+import 'settings/settings_pages.dart' show notificationEnabledProvider;
 import 'settings/settings_screen.dart';
 import 'today/today_screen.dart';
 import 'week/week_screen.dart';
@@ -38,8 +41,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _tab = 0;
 
-  /// Новый вид: при смене вкладки новый экран мягко проявляется и поднимается на несколько пикселей.
-  late final AnimationController _swap = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), value: 1);
+  /// При смене вкладки новый экран въезжает с той стороны, где стоит его вкладка.
+  late final AnimationController _swap = AnimationController(vsync: this, duration: const Duration(milliseconds: 300), value: 1);
+  int _side = 1; // +1 — новая вкладка правее прежней, −1 — левее
 
   /// Какие вкладки уже построены. При запуске строится только «Сегодня», остальные — по одной, когда приложение
   /// свободно (или сразу, если на вкладку нажали). «Поиск» ждёт нажатия: ему нужны расписания всех групп.
@@ -65,8 +69,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   void _pick(int i) {
     if (i == _tab) return;
+    _side = i > _tab ? 1 : -1;
     _show(i);
-    if (kNextDesign && !MediaQuery.disableAnimationsOf(context)) _swap.forward(from: 0);
+    if (!MediaQuery.disableAnimationsOf(context)) _swap.forward(from: 0);
   }
 
   @override
@@ -179,6 +184,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       shown.value = true;
       final answer = showModalBottomSheet<bool>(
         context: context,
+        sheetAnimationStyle: kSheetMotion,
         builder: (context) => SafeArea(child: SingleChildScrollView(
           padding: const EdgeInsets.all(Gap.lg),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -239,63 +245,36 @@ class _HomeShellState extends ConsumerState<HomeShell>
       for (final (i, page) in pages.indexed) TickerMode(enabled: i == _tab, child: _built.contains(i) ? page : const SizedBox.shrink()),
     ]);
     return Scaffold(
-      body: SafeArea(
-        child: Column(children: [
-          const UpdateBanner(), // «Вышла новая версия» (только если на сайте есть новее)
-          Expanded(
-            child: kNextDesign
-                ? FadeTransition(
-                    opacity: CurvedAnimation(parent: _swap, curve: Curves.easeOut),
-                    child: SlideTransition(
-                      position: Tween<Offset>(begin: const Offset(0, 0.012), end: Offset.zero).animate(CurvedAnimation(parent: _swap, curve: kEaseOutExpo)),
-                      child: stack,
-                    ),
-                  )
-                : stack,
-          ),
-        ]),
-      ),
-      // Подписи нижней панели не растут выше 1.15× — иначе слова переносятся и панель разваливается
-      bottomNavigationBar: Builder(
-        // MediaQuery берём именно здесь, внутри Scaffold: он уже убрал лишние отступы (иначе панель получается выше)
-        builder: (navContext) => MediaQuery(
-          data: MediaQuery.of(navContext).copyWith(
-            textScaler: MediaQuery.textScalerOf(navContext)
-                // на узких экранах (≈360 dp) пять подписей помещаются только в обычном размере
-                .clamp(maxScaleFactor: MediaQuery.sizeOf(navContext).width < 380 ? 1.0 : 1.15),
-          ),
-          child: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: _pick,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.today_outlined),
-                selectedIcon: Icon(Icons.today),
-                label: 'Сегодня',
+      extendBody: true, // содержимое уходит под стеклянную панель; экраны добавляют снизу отступ на её высоту
+      body: Stack(children: [
+        Positioned(left: 0, right: 0, top: 0, child: AmbientGlow(visible: _tab == 0)),
+        SafeArea(
+          bottom: false,
+          child: Column(children: [
+            const UpdateBanner(), // «Вышла новая версия» (только если на сайте есть новее)
+            Expanded(
+              child: FadeTransition(
+                opacity: Tween(begin: 0.2, end: 1.0).animate(CurvedAnimation(parent: _swap, curve: const Interval(0, 0.6, curve: Curves.easeOut))),
+                child: AnimatedBuilder(
+                  animation: _swap,
+                  builder: (context, child) => Transform.translate(offset: Offset(28 * _side * (1 - kEaseOutExpo.transform(_swap.value)), 0), child: child),
+                  child: stack,
+                ),
               ),
-              NavigationDestination(
-                icon: Icon(Icons.calendar_view_week_outlined),
-                selectedIcon: Icon(Icons.calendar_view_week),
-                label: 'Неделя',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.assignment_outlined),
-                selectedIcon: Icon(Icons.assignment),
-                label: 'ДЗ',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.search),
-                selectedIcon: Icon(Icons.search),
-                label: 'Поиск',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings),
-                label: 'Настройки',
-              ),
-            ],
-          ),
+            ),
+          ]),
         ),
+      ]),
+      bottomNavigationBar: GlassNavBar(
+        index: _tab,
+        onSelect: _pick,
+        items: const [
+          GlassNavItem(Icons.today_outlined, Icons.today, 'Сегодня'),
+          GlassNavItem(Icons.calendar_view_week_outlined, Icons.calendar_view_week, 'Неделя'),
+          GlassNavItem(Icons.assignment_outlined, Icons.assignment, 'ДЗ'),
+          GlassNavItem(Icons.search, Icons.search, 'Поиск'),
+          GlassNavItem(Icons.settings_outlined, Icons.settings, 'Настройки'),
+        ],
       ),
     );
   }

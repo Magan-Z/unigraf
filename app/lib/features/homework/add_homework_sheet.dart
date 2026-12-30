@@ -18,6 +18,7 @@ import '../../domain/homework.dart';
 import '../../domain/homework_due.dart';
 import '../../domain/models.dart';
 import '../../domain/week_view.dart';
+import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 
 /// Открывает окно добавления. [subject] — предмет, если уже известен (например, по долгому нажатию на пару).
@@ -29,6 +30,7 @@ Future<void> showAddHomework(BuildContext context, {String? subject, bool forGro
   }
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: kSheetMotion,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _AddHomeworkSheet(initialSubject: subject, initialForGroup: forGroup),
@@ -95,6 +97,7 @@ class _AddHomeworkSheetState extends ConsumerState<_AddHomeworkSheet> {
     final picker = ref.read(attachmentPickerProvider);
     final source = await showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: kSheetMotion,
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

@@ -21,11 +21,14 @@ class SubjectStyle {
 
 /// Все настройки предметов + выключатель. Везде, где показывается предмет, берут название и цвет отсюда.
 class SubjectStyles {
-  const SubjectStyles({this.enabled = true, this.styles = const {}});
+  const SubjectStyles({this.enabled = true, this.styles = const {}, this.colors = const {}});
 
   /// Выключатель в настройках: выключено — всё как в расписании, но настройки не теряются.
   final bool enabled;
   final Map<String, SubjectStyle> styles;
+
+  /// Автоматические цвета предметов моего расписания (см. distinctColors); у остальных предметов цвет по названию.
+  final Map<String, int> colors;
 
   static const none = SubjectStyles(enabled: false);
 
@@ -45,7 +48,7 @@ class SubjectStyles {
 
   /// Цвета предмета: выбранный вручную или автоматический (по названию).
   SubjectTone tone(String subject, Brightness brightness) {
-    final index = _of(subject)?.colorIndex;
+    final index = _of(subject)?.colorIndex ?? colors[subject];
     if (index == null) return subjectTone(subject, brightness);
     return subjectToneByIndex(index, brightness);
   }

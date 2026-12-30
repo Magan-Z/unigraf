@@ -16,9 +16,12 @@ import '../../domain/overrides_text.dart';
 import '../../domain/pair_suggestions.dart';
 import '../../domain/search.dart' show teacherFullName;
 import '../../domain/week_view.dart';
+import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import '../../data/remote/shared_api.dart';
 import '../../group_actions.dart';
+import '../common/lesson_widgets.dart' show KindBadge;
+import '../common/room_plate.dart';
 import '../common/suggest_field.dart';
 import 'announce_dialog.dart';
 import '../homework/add_homework_sheet.dart';
@@ -114,18 +117,32 @@ Future<void> showLessonActions(BuildContext context, ResolvedLesson tapped) {
 
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: kSheetMotion,
     useSafeArea: true,
     isScrollControlled: true,
     builder: (sheetContext) {
       void close() => Navigator.of(sheetContext).pop();
       final theme = Theme.of(sheetContext);
+      final tone = container.read(subjectStylesProvider).tone(lesson.subject, theme.brightness);
 
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              title: Text(lesson.subject, style: theme.textTheme.titleMedium),
-              subtitle: Text('${dayTitle(lesson.date)}, ${lesson.pair} пара'),
+            // Шапка повторяет карточку, на которую нажали: предмет слева, табличка аудитории справа
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.md),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    KindBadge(lesson.kind, tone: tone),
+                    const SizedBox(height: 2),
+                    Text(lesson.subject, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 2),
+                    Text('${dayTitle(lesson.date)}, ${lesson.pair} пара', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  ]),
+                ),
+                if (lesson.room != null) ...[const SizedBox(width: Gap.md), RoomPlate(room: lesson.room!, tone: tone, size: 28)],
+              ]),
             ),
             if (teacherName != null)
               ListTile(
@@ -421,6 +438,7 @@ class _EditorSectionState extends State<_EditorSection> {
 Future<void> showDayEdits(BuildContext context, DateTime day) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: kSheetMotion,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _DayEditsSheet(day: day),

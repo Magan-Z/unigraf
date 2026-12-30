@@ -10,11 +10,13 @@ import '../../core/formatting.dart';
 import '../../domain/homework.dart';
 import '../../domain/lesson_homework.dart';
 import '../../domain/models.dart';
+import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 
 Future<void> showLessonHomework(BuildContext context, ResolvedLesson lesson) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: kSheetMotion,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
