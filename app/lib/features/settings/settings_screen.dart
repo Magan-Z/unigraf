@@ -1,5 +1,5 @@
-// «Настройки»: короткий главный экран. Сверху карточка «кто вы», ниже строки с текущими значениями;
-// подробности и редкие действия — на вложенных страницах (settings_pages.dart).
+// «Настройки»: сверху карточка «кто вы», ниже тема и цвет, затем строки с текущими значениями;
+// редкие действия — на вложенных страницах (settings_pages.dart).
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -13,8 +13,10 @@ import '../../theme/tokens.dart';
 import '../../update_check.dart';
 import '../common/press_scale.dart';
 import '../common/reveal.dart';
+import '../common/sliding_segments.dart';
 import '../common/widget_picker.dart';
 import '../update_banner.dart';
+import 'palette_picker.dart';
 import 'settings_pages.dart';
 import 'settings_widgets.dart';
 
@@ -36,7 +38,6 @@ class SettingsScreen extends ConsumerWidget {
     final newVersion = updateInfo != null && computeUpdateStatus(current: appVer, info: updateInfo) != UpdateStatus.none ? updateInfo.latest : null;
     final autoWeek = index == null ? null : (today.difference(index.weekAnchor).inDays / 7).floor() % 2 + 1;
     final notifyDenied = !kIsWeb && ref.watch(notificationEnabledProvider).value == false;
-    const themes = {ThemeMode.system: 'Системная', ThemeMode.light: 'Светлая', ThemeMode.dark: 'Тёмная'};
 
     void open(Widget page) => SettingsPage.open(context, page);
 
@@ -52,36 +53,46 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => openUpdateDownload(context, ref),
           ),
         ]),
-      SettingsSection(children: [
-        SettingsRow(
-          icon: Icons.brightness_6_rounded,
-          title: 'Тема',
-          value: themes[settings.themeMode],
-            onTap: () async {
-              final picked = await chooseSetting<ThemeMode>(
-                context,
-                'Тема',
-                themes,
-                settings.themeMode,
-              );
-              if (picked != null) notifier.setThemeMode(picked);
-            },
+      // Тема и цвет — сразу на экране: видно, что выбрано, и меняется одним касанием
+      SettingsSection(title: 'Тема и цвет', children: [
+        Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.md, Gap.md, Gap.md, 0),
+            child: SlidingSegments<ThemeMode>(
+              segments: const [
+                Segment(ThemeMode.system, 'Системная'),
+                Segment(ThemeMode.light, 'Светлая'),
+                Segment(ThemeMode.dark, 'Тёмная'),
+              ],
+              selected: settings.themeMode,
+              onChanged: notifier.setThemeMode,
+            ),
+          ),
+          // Если включены цвета из обоев, они главнее: выбирать палитру незачем
+          if (settings.useDynamicColor)
+            const SizedBox(height: Gap.md)
+          else
+            PalettePicker(selected: settings.palette, amoled: settings.amoled, onSelected: notifier.setPalette),
+        ]),
+        SettingsSwitch(
+          icon: Icons.contrast_rounded,
+          title: 'Чёрный фон',
+          subtitle: 'Для тёмной темы: экран OLED экономит заряд',
+          value: settings.amoled,
+          onChanged: notifier.setAmoled,
         ),
-        SettingsRow(
-          icon: Icons.palette_rounded,
-          title: 'Цвет',
-          value: settings.useDynamicColor ? 'Из обоев' : settings.palette.title,
-          onTap: () => open(const LookPage()),
-        ),
+        if (!kIsWeb)
+          SettingsSwitch(
+            icon: Icons.palette_rounded,
+            title: 'Цвета из обоев',
+            subtitle: 'Material You, Android 12 и новее',
+            value: settings.useDynamicColor,
+            onChanged: notifier.setUseDynamicColor,
+          ),
       ]),
       SettingsSection(children: [
         SettingsRow(icon: Icons.menu_book_rounded, title: 'Предметы', value: settings.customSubjects ? null : 'как в расписании', onTap: () => open(const SubjectsPage())),
-        if (sharedApiUrl.isNotEmpty)
-          SettingsRow(
-            icon: settings.isTeacher ? Icons.vpn_key_rounded : Icons.groups_rounded,
-            title: settings.isTeacher ? 'Преподаватель' : 'Староста и группа',
-            onTap: () => open(const GroupPage()),
-          ),
+        if (sharedApiUrl.isNotEmpty) ...(settings.isTeacher ? teacherRows(context, ref) : starostaRows(context, ref)),
         SettingsRow(
           icon: Icons.calendar_month_rounded,
           title: 'Номер недели',

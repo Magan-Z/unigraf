@@ -116,7 +116,7 @@ class _IconBadge extends StatelessWidget {
   }
 }
 
-/// Строка настройки. [value] — текущее значение: справа, а при крупном шрифте под названием, чтобы не сжимать его.
+/// Строка настройки. [value] — текущее значение: справа, а когда тесно, под названием, чтобы не сжимать его.
 class SettingsRow extends StatelessWidget {
   const SettingsRow({super.key, required this.icon, required this.title, this.subtitle, this.value, this.onTap});
   final IconData icon;
@@ -129,7 +129,8 @@ class SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    // Рядом не помещаются: крупный шрифт или длинное значение на узком экране
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3 || (MediaQuery.sizeOf(context).width < 360 && (value?.length ?? 0) > 10);
     final valueStyle = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     final row = InkWell(
       onTap: onTap,

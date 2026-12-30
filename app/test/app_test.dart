@@ -30,6 +30,7 @@ import 'package:unigraf/main.dart';
 import 'package:unigraf/theme/brand_colors.dart';
 import 'package:unigraf/update_check.dart';
 import 'package:unigraf/features/week/week_screen.dart' show weekRangeText;
+import 'package:unigraf/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fakes.dart';
@@ -88,8 +89,16 @@ class _TwoTeachersAssets extends DiskAssets {
 Future<void> _openSettings(WidgetTester tester, [String? page]) async {
   await tester.tap(find.text('Настройки').last);
   await _settle(tester);
-  if (page == null) return;
-  await tester.tap(find.text(page));
+  if (page != null) await _tapSetting(tester, page);
+}
+
+/// Строка может быть ниже края экрана: сначала прокручиваем к ней.
+Future<void> _tapSetting(WidgetTester tester, String title) async {
+  final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
+  await tester.scrollUntilVisible(find.text(title), 200, scrollable: list);
+  await tester.drag(list, const Offset(0, -120)); // из-под нижней панели
+  await _settle(tester);
+  await tester.tap(find.text(title));
   await _settle(tester);
 }
 
@@ -328,20 +337,13 @@ void main() {
     // по умолчанию — «Океан» (цвета логотипа)
     expect(primary(), BrandColors.scheme(AppPalette.ocean, Brightness.light).primary);
 
-    await tester.tap(find.text('Цвет'));
-    await _settle(tester);
     await tester.tap(find.text('Петроль'));
     await _settle(tester);
     expect(primary(), BrandColors.scheme(AppPalette.petrol, Brightness.light).primary);
     expect((await SharedPreferences.getInstance()).getString('palette'), 'petrol');
 
     // Тёмная тема + чёрный фон
-    await _back(tester);
-    await tester.tap(find.text('Тема').first);
-    await _settle(tester);
     await tester.tap(find.text('Тёмная'));
-    await _settle(tester);
-    await tester.tap(find.text('Цвет'));
     await _settle(tester);
     await tester.tap(find.text('Чёрный фон'));
     await _settle(tester);
@@ -501,10 +503,8 @@ void main() {
       await _settle(tester);
       expect(find.text('3-33'), findsWidgets);
 
-      await _openSettings(tester, 'Староста и группа');
-      await tester.tap(find.text('Правки и ДЗ старосты'));
-      await _settle(tester);
-      await _back(tester);
+      await _openSettings(tester);
+      await _tapSetting(tester, 'Правки и ДЗ старосты');
       await tester.tap(find.text('Сегодня').last);
       await _settle(tester);
       expect(find.text('3-33'), findsNothing);
@@ -534,10 +534,8 @@ void main() {
     testWidgets('староста: неверный код — ошибка; верный код (регистр не важен) — режим старосты', (tester) async {
       final backend = FakeBackend(hash: groupHash());
       await _start(tester, prefs: profile, sharedApi: backend.api());
-      await _openSettings(tester, 'Староста и группа');
-
-      await tester.tap(find.text('Я староста'));
-      await _settle(tester);
+      await _openSettings(tester);
+      await _tapSetting(tester, 'Я староста');
       await tester.enterText(find.byType(TextField).last, 'WRONG');
       await tester.tap(find.text('Подтвердить'));
       await _settle(tester);

@@ -1,4 +1,5 @@
-// Вложенные страницы «Настроек»: профиль, цвета и фон, предметы, староста и группа, уведомления, перенос ДЗ, о приложении.
+// Вложенные страницы «Настроек»: профиль, предметы, уведомления, перенос ДЗ, о приложении.
+// Здесь же строки старосты и преподавателя: они стоят прямо в общем списке.
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -14,7 +15,6 @@ import '../../data/remote/shared_api.dart';
 import '../../domain/group_shared.dart';
 import '../../group_actions.dart';
 import 'group_changes_screen.dart';
-import 'palette_picker.dart';
 import 'settings_widgets.dart';
 import 'subjects_screen.dart';
 import '../common/brand_mark.dart';
@@ -109,38 +109,6 @@ class ProfilePage extends ConsumerWidget {
   }
 }
 
-/// Цветовая тема, чёрный фон и цвета из обоев.
-class LookPage extends ConsumerWidget {
-  const LookPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final notifier = ref.read(settingsProvider.notifier);
-    return SettingsPage(title: 'Цвета и фон', children: [
-        SettingsSection(children: [
-          // Цветовая тема: наглядные карточки. Если включены цвета из обоев, они главнее
-          if (!settings.useDynamicColor) PalettePicker(selected: settings.palette, amoled: settings.amoled, onSelected: notifier.setPalette),
-          SettingsSwitch(
-            icon: Icons.contrast_rounded,
-            title: 'Чёрный фон',
-            subtitle: 'Для тёмной темы: экран OLED экономит заряд, а карточки ярче выделяются',
-            value: settings.amoled,
-            onChanged: notifier.setAmoled,
-          ),
-          if (!kIsWeb)
-            SettingsSwitch(
-            icon: Icons.palette_rounded,
-            title: 'Цвета из обоев',
-            subtitle: 'Material You, Android 12 и новее. Выключено — фирменные цвета приложения',
-            value: settings.useDynamicColor,
-            onChanged: notifier.setUseDynamicColor,
-          ),
-        ]),
-    ]);
-  }
-}
-
 /// Свои названия и цвета предметов.
 class SubjectsPage extends ConsumerWidget {
   const SubjectsPage({super.key});
@@ -168,17 +136,6 @@ class SubjectsPage extends ConsumerWidget {
           ),
         ]),
     ]);
-  }
-}
-
-/// «Староста и группа» у студента, «Преподаватель» у преподавателя.
-class GroupPage extends ConsumerWidget {
-  const GroupPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final teacher = ref.watch(settingsProvider.select((s) => s.isTeacher));
-    return SettingsPage(title: teacher ? 'Преподаватель' : 'Староста и группа', children: [teacher ? const _TeacherSection() : const _StarostaSection()]);
   }
 }
 
@@ -330,78 +287,73 @@ class AboutPage extends ConsumerWidget {
   }
 }
 
-/// Выключатель правок старосты, ввод кода и управление для самого старосты.
-class _StarostaSection extends ConsumerWidget {
-  const _StarostaSection();
+/// Строки старосты в общем списке «Настроек»: показывать ли его правки, ввод кода, а у самого старосты — управление.
+List<Widget> starostaRows(BuildContext context, WidgetRef ref) {
+  final settings = ref.watch(settingsProvider);
+  final notifier = ref.read(settingsProvider.notifier);
+  final editor = ref.watch(editorProvider);
+  final title = editor == null ? null : (ref.watch(indexProvider).value?.findGroup(editor.groupId)?.title ?? editor.groupId);
 
-  Future<void> _enterCode(BuildContext context, WidgetRef ref) async {
-    final container = ProviderScope.containerOf(context);
-    final session = await showAppDialog<EditorSession>(context: context, builder: (_) => _CodeDialog(container: container));
-    if (session == null || !context.mounted) return;
-    await syncGroupShared(container);
-    if (!context.mounted) return;
-    final groupId = ref.read(settingsProvider).profile?.groupId;
-    final title = ref.read(indexProvider).value?.findGroup(session.groupId)?.title ?? session.groupId;
-    final other = groupId != session.groupId ? ' Чтобы редактировать, выберите эту группу в «Профиле».' : '';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Вы староста группы $title.$other')));
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final notifier = ref.read(settingsProvider.notifier);
-    final editor = ref.watch(editorProvider);
-    final title = editor == null ? null : (ref.watch(indexProvider).value?.findGroup(editor.groupId)?.title ?? editor.groupId);
-
-    return SettingsSection(children: [
-      SettingsSwitch(
-        icon: Icons.groups_rounded,
-        title: 'Правки и ДЗ старосты',
-        subtitle: 'Показывать то, что староста поменял и задал для всей группы',
-        value: settings.showGroupData,
-        onChanged: notifier.setShowGroupData,
+  return [
+    SettingsSwitch(
+      icon: Icons.groups_rounded,
+      title: 'Правки и ДЗ старосты',
+      subtitle: 'Показывать то, что староста поменял и задал для всей группы',
+      value: settings.showGroupData,
+      onChanged: notifier.setShowGroupData,
+    ),
+    if (editor == null)
+      SettingsRow(
+        icon: Icons.admin_panel_settings_rounded,
+        title: 'Я староста',
+        subtitle: 'Ввести код, который вам выдали для вашей группы',
+        onTap: () => _enterStarostaCode(context, ref),
+      )
+    else ...[
+      SettingsRow(
+        icon: Icons.verified_rounded,
+        title: 'Вы староста: $title',
+        subtitle: 'Нажмите на пару на экране «Сегодня» — там действия «Для всей группы». ДЗ для всех — в окне «Добавить ДЗ»',
       ),
-      if (editor == null)
-        SettingsRow(
-          icon: Icons.admin_panel_settings_rounded,
-          title: 'Я староста',
-          subtitle: 'Ввести код, который вам выдали для вашей группы',
-          onTap: () => _enterCode(context, ref),
-        )
-      else ...[
-        SettingsRow(
-          icon: Icons.verified_rounded,
-          title: 'Вы староста: $title',
-          subtitle: 'Нажмите на пару на экране «Сегодня» — там действия «Для всей группы». ДЗ для всех — в окне «Добавить ДЗ»',
-        ),
-        SettingsRow(
-          icon: Icons.edit_note_rounded,
-          title: 'Изменения для группы',
-          subtitle: 'Что вы поменяли и задали для всех; можно удалить',
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GroupChangesScreen())),
-        ),
-        SettingsRow(
-          icon: Icons.logout_rounded,
-          title: 'Выйти из режима старосты',
-          subtitle: 'На этом телефоне. Код можно будет ввести снова только после того, как его выдадут заново',
-          onTap: () async {
-            final ok = await showAppDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Выйти из режима старосты?'),
-                content: const Text('Правки и ДЗ группы останутся, но менять их с этого телефона больше нельзя. Тот же код второй раз ввести не получится — понадобится новый.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
-                  FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Выйти')),
-                ],
-              ),
-            );
-            if (ok == true) await ref.read(editorProvider.notifier).clear();
-          },
-        ),
-      ],
-    ]);
-  }
+      SettingsRow(
+        icon: Icons.edit_note_rounded,
+        title: 'Изменения для группы',
+        subtitle: 'Что вы поменяли и задали для всех; можно удалить',
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GroupChangesScreen())),
+      ),
+      SettingsRow(
+        icon: Icons.logout_rounded,
+        title: 'Выйти из режима старосты',
+        subtitle: 'На этом телефоне. Код можно будет ввести снова только после того, как его выдадут заново',
+        onTap: () async {
+          final ok = await showAppDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Выйти из режима старосты?'),
+              content: const Text('Правки и ДЗ группы останутся, но менять их с этого телефона больше нельзя. Тот же код второй раз ввести не получится — понадобится новый.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Выйти')),
+              ],
+            ),
+          );
+          if (ok == true) await ref.read(editorProvider.notifier).clear();
+        },
+      ),
+    ],
+  ];
+}
+
+Future<void> _enterStarostaCode(BuildContext context, WidgetRef ref) async {
+  final container = ProviderScope.containerOf(context);
+  final session = await showAppDialog<EditorSession>(context: context, builder: (_) => _CodeDialog(container: container));
+  if (session == null || !context.mounted) return;
+  await syncGroupShared(container);
+  if (!context.mounted) return;
+  final groupId = ref.read(settingsProvider).profile?.groupId;
+  final title = ref.read(indexProvider).value?.findGroup(session.groupId)?.title ?? session.groupId;
+  final other = groupId != session.groupId ? ' Чтобы редактировать, выберите эту группу в «Профиле».' : '';
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Вы староста группы $title.$other')));
 }
 
 /// Окно ввода кода старосты.
@@ -466,53 +418,48 @@ class _CodeDialogState extends State<_CodeDialog> {
   }
 }
 
-/// «Преподаватель»: ввод кода (чтобы отправлять ДЗ студентам) и выход из режима отправки.
-class _TeacherSection extends ConsumerWidget {
-  const _TeacherSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(teacherSessionProvider);
-    final titles = {for (final f in ref.watch(indexProvider).value?.forms ?? const <FormInfo>[]) for (final g in f.groups) g.id: g.title};
-    return SettingsSection(children: [
-      if (session == null)
-        SettingsRow(
-          icon: Icons.vpn_key_rounded,
-          title: 'Ввести код преподавателя',
-          subtitle: 'С кодом можно отправлять ДЗ студентам. Код выдаёт автор приложения (unigraf95@gmail.com)',
-          onTap: () async {
-            final got = await showTeacherCodeDialog(context);
-            if (got == null || !context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Код принят: ${got.teacher}. Вкладка «ДЗ» теперь отправляет задания студентам')));
-          },
-        )
-      else ...[
-        SettingsRow(
-          icon: Icons.verified_rounded,
-          title: 'Код принят: ${session.teacher}',
-          subtitle: 'Групп, которым можно отправлять ДЗ: ${session.groups.length}'
-              '${session.groups.isEmpty ? '' : ' (${session.groups.take(4).map((g) => titles[g] ?? g).join(', ')}${session.groups.length > 4 ? '…' : ''})'}',
-        ),
-        SettingsRow(
-          icon: Icons.logout_rounded,
-          title: 'Выйти из режима отправки',
-          subtitle: 'На этом телефоне. Отправленные ДЗ останутся у студентов. Тот же код второй раз ввести не получится',
-          onTap: () async {
-            final ok = await showAppDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Выйти из режима отправки?'),
-                content: const Text('Отправленные ДЗ останутся у студентов, но отправлять и менять их с этого телефона больше нельзя. Тот же код второй раз ввести не получится: понадобится новый.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
-                  FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Выйти')),
-                ],
-              ),
-            );
-            if (ok == true) await ref.read(teacherSessionProvider.notifier).clear();
-          },
-        ),
-      ],
-    ]);
-  }
+/// Строки преподавателя в общем списке «Настроек»: ввод кода (чтобы отправлять ДЗ студентам) и выход из режима отправки.
+List<Widget> teacherRows(BuildContext context, WidgetRef ref) {
+  final session = ref.watch(teacherSessionProvider);
+  final titles = {for (final f in ref.watch(indexProvider).value?.forms ?? const <FormInfo>[]) for (final g in f.groups) g.id: g.title};
+  return [
+    if (session == null)
+      SettingsRow(
+        icon: Icons.vpn_key_rounded,
+        title: 'Ввести код преподавателя',
+        subtitle: 'С кодом можно отправлять ДЗ студентам. Код выдаёт автор приложения (unigraf95@gmail.com)',
+        onTap: () async {
+          final got = await showTeacherCodeDialog(context);
+          if (got == null || !context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Код принят: ${got.teacher}. Вкладка «ДЗ» теперь отправляет задания студентам')));
+        },
+      )
+    else ...[
+      SettingsRow(
+        icon: Icons.verified_rounded,
+        title: 'Код принят: ${session.teacher}',
+        subtitle: 'Групп, которым можно отправлять ДЗ: ${session.groups.length}'
+            '${session.groups.isEmpty ? '' : ' (${session.groups.take(4).map((g) => titles[g] ?? g).join(', ')}${session.groups.length > 4 ? '…' : ''})'}',
+      ),
+      SettingsRow(
+        icon: Icons.logout_rounded,
+        title: 'Выйти из режима отправки',
+        subtitle: 'На этом телефоне. Отправленные ДЗ останутся у студентов. Тот же код второй раз ввести не получится',
+        onTap: () async {
+          final ok = await showAppDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Выйти из режима отправки?'),
+              content: const Text('Отправленные ДЗ останутся у студентов, но отправлять и менять их с этого телефона больше нельзя. Тот же код второй раз ввести не получится: понадобится новый.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Выйти')),
+              ],
+            ),
+          );
+          if (ok == true) await ref.read(teacherSessionProvider.notifier).clear();
+        },
+      ),
+    ],
+  ];
 }

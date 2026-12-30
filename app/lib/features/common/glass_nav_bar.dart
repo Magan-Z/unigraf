@@ -1,20 +1,14 @@
-// Нижняя панель из «стекла»: парит над содержимым, а выбранную вкладку показывает линза. Линза переезжает пружиной:
-// в пути вытягивается, на месте собирается обратно. Её можно взять пальцем и провести по вкладкам, как в iOS.
+// Нижняя панель: своей подложки у неё нет, значки стоят прямо на фоне приложения, а содержимое под ними растворяется.
+// Из стекла только линза на выбранной вкладке. Она переезжает пружиной: в пути вытягивается, на месте собирается обратно.
+// Её можно взять пальцем и провести по вкладкам, как в iOS.
 
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
-import 'ambient_glow.dart' show SideFade;
-
-/// Настоящее размытие под стеклом — только в приложении. В браузере оно пересчитывается на каждый кадр прокрутки:
-/// на слабой графике было 31–36 кадров в секунду вместо 57–60. Там стекло чуть плотнее, а вид почти тот же.
-const bool _kBlur = !kIsWeb;
 
 /// Как значок отзывается, когда вкладку выбрали: один короткий жест по его смыслу.
 enum NavMotion {
@@ -56,11 +50,14 @@ class GlassNavBar extends StatefulWidget {
   final ValueChanged<int> onSelect;
 
   /// Высота самой панели без отступов.
-  static const double height = 64;
+  static const double height = 60;
 
   @override
   State<GlassNavBar> createState() => _GlassNavBarState();
 }
+
+/// На какой высоте над панелью содержимое начинает растворяться.
+const double _fade = 28;
 
 class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin {
   /// Жест значка выбранной вкладки: играет один раз после выбора.
@@ -113,75 +110,39 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final media = MediaQuery.of(context);
-    const radius = BorderRadius.all(Radius.circular(GlassNavBar.height / 2));
-    final bottom = math.max(media.viewPadding.bottom, Gap.md);
-
-    final glass = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: dark
-              ? [scheme.surfaceContainerHighest.withValues(alpha: _kBlur ? 0.78 : 0.94), scheme.surfaceContainer.withValues(alpha: _kBlur ? 0.70 : 0.88)]
-              : [Colors.white.withValues(alpha: _kBlur ? 0.80 : 0.94), Colors.white.withValues(alpha: _kBlur ? 0.62 : 0.84)],
-        ),
-      ),
-      child: CustomPaint(foregroundPainter: _RimPainter(dark: dark), child: const SizedBox.expand()),
-    );
+    final bottom = math.max(media.viewPadding.bottom, Gap.sm);
 
     return MediaQuery(
       // Подписи не растут выше 1.15×, иначе слова переносятся и панель разваливается; на узких экранах — только обычный размер
       data: media.copyWith(textScaler: media.textScaler.clamp(maxScaleFactor: media.size.width < 380 ? 1.0 : 1.15)),
       child: Stack(clipBehavior: Clip.none, children: [
-        // Под стеклом содержимое растворяется в мягком свечении: панель читается на любом фоне
+        // Список уходит под панель и растворяется в цвете фона: ни рамки, ни полосы
         Positioned(
           left: 0,
           right: 0,
-          top: -28,
-          bottom: 0,
+          top: -_fade,
+          height: _fade + Gap.xs,
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: const [0, 0.55, 1],
-                  colors: [
-                    scheme.surface.withValues(alpha: 0),
-                    scheme.surface.withValues(alpha: 0.72),
-                    Color.alphaBlend(scheme.primary.withValues(alpha: dark ? 0.16 : 0.13), scheme.surface),
-                  ],
+                  stops: const [0, 0.5, 1],
+                  colors: [scheme.surface.withValues(alpha: 0), scheme.surface.withValues(alpha: 0.7), scheme.surface],
                 ),
               ),
-              child: const SideFade(),
             ),
           ),
         ),
+        Positioned(left: 0, right: 0, top: Gap.xs, bottom: 0, child: ColoredBox(color: scheme.surface)),
         Padding(
-          padding: EdgeInsets.fromLTRB(Gap.md, Gap.xs, Gap.md, bottom),
+          padding: EdgeInsets.fromLTRB(Gap.sm, Gap.xs, Gap.sm, bottom),
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  boxShadow: [BoxShadow(color: (dark ? Colors.black : scheme.primary).withValues(alpha: dark ? 0.4 : 0.14), blurRadius: 24, offset: const Offset(0, 8))],
-                ),
-                child: SizedBox(
-                  height: GlassNavBar.height,
-                  child: Stack(children: [
-                    Positioned.fill(
-                      child: ClipRRect(
-                        borderRadius: radius,
-                        child: _kBlur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14), child: glass) : glass,
-                      ),
-                    ),
-                    Positioned.fill(child: _tabs(scheme, dark)),
-                  ]),
-                ),
-              ),
+              child: SizedBox(height: GlassNavBar.height, child: _tabs(scheme, dark)),
             ),
           ),
         ),
@@ -259,9 +220,12 @@ class _Tab extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               // На узком экране длинная подпись («Настройки») чуть уменьшается, а не вылезает за свою вкладку
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(item.label, maxLines: 1, softWrap: false, style: theme.textTheme.labelSmall?.copyWith(color: color, letterSpacing: 0)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5), // подпись не выходит за линзу
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(item.label, maxLines: 1, softWrap: false, style: theme.textTheme.labelSmall?.copyWith(color: color, letterSpacing: 0)),
+                ),
               ),
             ]);
           },
@@ -325,28 +289,4 @@ class _LensPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LensPainter old) => old.lifted != lifted || old.dark != dark || old.tint != tint || old.count != count || old.position != position;
-}
-
-/// Блик по краю стекла: яркий сверху слева, почти пропадает посередине и снова виден снизу справа.
-class _RimPainter extends CustomPainter {
-  const _RimPainter({required this.dark});
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRRect(RRect.fromRectAndRadius(rect.deflate(0.6), Radius.circular(size.height / 2)), Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: dark
-            ? [Colors.white.withValues(alpha: 0.38), Colors.white.withValues(alpha: 0.06), Colors.white.withValues(alpha: 0.20)]
-            : [Colors.white, Colors.white.withValues(alpha: 0.35), Colors.white.withValues(alpha: 0.9)],
-      ).createShader(rect));
-  }
-
-  @override
-  bool shouldRepaint(_RimPainter old) => old.dark != dark;
 }
