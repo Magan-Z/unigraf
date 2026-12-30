@@ -60,7 +60,8 @@
   </script>
   <script>
     // Проверочный режим: ?fps=1 показывает в углу, сколько кадров в секунду реально видно на экране и самый долгий кадр.
-    // Нужен, чтобы сравнить плавность на телефоне. Обычным пользователям не виден.
+    // Нужен, чтобы сравнить плавность на телефоне. Обычным пользователям не виден. «Браузер даёт до 30» значит, что сам
+    // браузер ограничил частоту (экономия заряда), и от приложения это не зависит.
     (function () {
       if (!/[?&]fps=1/.test(location.search)) return;
       var copies = 0, usesCopies = false, frames = 0, worst = 0, last = performance.now(), from = last;
@@ -83,7 +84,8 @@
         if (t - from >= 500) {
           var k = 1000 / (t - from), shown = Math.round(copies * k), beat = Math.round(frames * k);
           // copies = 0: на экране ничего не движется, показываем частоту самого браузера
-          box.textContent = (usesCopies && copies > 2 ? shown : beat) + ' кадров/с · худший ' + Math.round(worst) + ' мс\n' + engine();
+          box.textContent = (usesCopies && copies > 2 ? shown : beat) + ' кадров/с · худший ' + Math.round(worst) + ' мс\n' +
+            'браузер даёт до ' + beat + ' · ' + engine();
           frames = copies = 0; worst = 0; from = t;
         }
         requestAnimationFrame(tick);
