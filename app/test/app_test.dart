@@ -53,7 +53,7 @@ Future<void> _start(WidgetTester tester, {Map<String, Object> prefs = const {}, 
       sharedPreferencesProvider.overrideWithValue(sp),
       databaseProvider.overrideWithValue(db),
       repositoryProvider.overrideWithValue(ScheduleRepository(db: db, assets: assets ?? DiskAssets())),
-      notificationGatewayProvider.overrideWithValue(gateway ?? FakeGateway()),
+      notificationGatewayProvider.overrideWithValue(gateway ?? (FakeGateway()..granted = true)),
       clockProvider.overrideWithValue(FixedClock(now ?? DateTime.utc(2026, 10, 7, 10, 30))), // 13:30 по Москве
       sharedApiProvider.overrideWithValue(sharedApi), // по умолчанию общий сервер выключен; тесты старосты подставляют свой
       ...extraOverrides,
@@ -280,7 +280,7 @@ void main() {
   });
 
   testWidgets('Предметы: своё название и цвет через меню пары; выключатель в настройках возвращает названия из расписания', (tester) async {
-    final gateway = FakeGateway();
+    final gateway = FakeGateway()..granted = true;
     await _start(tester, prefs: profile, gateway: gateway);
     expect(find.text('ЧТК и этика'), findsWidgets);
 
@@ -362,6 +362,9 @@ void main() {
       await _start(tester, prefs: profile, extraOverrides: [widgetPinnerProvider.overrideWithValue(pinner)]);
 
       expect(find.text('Виджет на главный экран'), findsOneWidget);
+      final promoY = tester.getTopLeft(find.text('Виджет на главный экран')).dy;
+      expect(promoY, greaterThan(tester.getBottomLeft(find.text('ЧТК и этика')).dy));
+      expect(promoY, lessThan(tester.getTopLeft(find.text('Мои правки')).dy));
       await tester.tap(find.text('Добавить'));
       await _settle(tester);
       expect(find.text('Какой виджет добавить?'), findsOneWidget);
@@ -1659,11 +1662,35 @@ void main() {
     expect(find.text('ЧТК и этика').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('Позже: учитываем старый флаг и интервал, не просим разрешение', (tester) async {
+    final gateway = FakeGateway();
+    await _start(tester, prefs: {...profile, 'notificationPermissionAsked': true, 'notifyBeforeMin': 15}, gateway: gateway);
+    expect(find.textContaining('за 15 минут до пары'), findsOneWidget);
+    await tester.tap(find.text('Позже'));
+    await _settle(tester);
+    expect((await SharedPreferences.getInstance()).getInt('notificationAskCount'), 2);
+    expect(gateway.permissionRequests, 0);
+    expect(find.text('Позже'), findsNothing);
+  });
+
+  testWidgets('Без напоминаний о парах предлагаем только ДЗ', (tester) async {
+    await _start(tester, prefs: {...profile, 'notifyBeforeMin': 0}, gateway: FakeGateway());
+    expect(find.text('Напоминать вечером о ДЗ на завтра?'), findsOneWidget);
+  });
+
+  testWidgets('При выключенных напоминаниях вопроса нет', (tester) async {
+    await _start(tester, prefs: {...profile, 'notifyBeforeMin': 0, 'eveningHomeworkReminder': false}, gateway: FakeGateway());
+    expect(find.text('Разрешить'), findsNothing);
+  });
+
   testWidgets('Уведомления: план строится из расписания, разрешение спрашивается один раз', (tester) async {
     final gateway = FakeGateway();
     await _start(tester, prefs: profile, gateway: gateway); // среда 07.10.2026 13:30 МСК
     await _settle(tester);
 
+    expect(gateway.permissionRequests, 0);
+    await tester.tap(find.text('Разрешить'));
+    await _settle(tester);
     expect(gateway.permissionRequests, 1);
     expect(gateway.plans, isNotEmpty);
     final titles = gateway.lastPlan.map((n) => n.title).toList();
@@ -1681,10 +1708,15 @@ void main() {
     await tester.tap(find.text('Разрешить уведомления'));
     await _settle(tester);
     expect(gateway.settingsOpened, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    gateway.granted = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(find.text('Разрешить уведомления'), findsNothing);
   });
 
   testWidgets('Уведомления: нажатие открывает нужный день или вкладку «ДЗ»', (tester) async {
-    final gateway = FakeGateway();
+    final gateway = FakeGateway()..granted = true;
     await _start(tester, prefs: profile, gateway: gateway); // среда 07.10.2026
     expect(gateway.lastPlan.first.payload, 'day:2026-10-07');
     expect(find.textContaining('7 октября'), findsWidgets);
@@ -1700,7 +1732,7 @@ void main() {
   });
 
   testWidgets('Личные правки: отмена пары убирает её с экрана и из уведомлений, «Мои правки» возвращает', (tester) async {
-    final gateway = FakeGateway();
+    final gateway = FakeGateway()..granted = true;
     await _start(tester, prefs: profile, gateway: gateway);
     expect(find.text('ЧТК и этика'), findsWidgets);
 
@@ -1771,7 +1803,7 @@ void main() {
   });
 
   testWidgets('Перенос пары: ЧТК с 4 пары на 5 — на экране «перенесено», старое место пустое', (tester) async {
-    final gateway = FakeGateway();
+    final gateway = FakeGateway()..granted = true;
     await _start(tester, prefs: profile, gateway: gateway); // ср 07.10, 13:30
     await tester.longPress(find.text('ЧТК и этика').last);
     await _settle(tester);
@@ -1817,6 +1849,14 @@ void main() {
     const teacher = 'Халиев Магомед Сайд-Усманович';
     const teacherPrefs = {'role': 'teacher', 'teacherName': teacher};
     const teacherSession = {'teacherToken': 'tok-teacher-TEACHCODE', 'teacherCodeName': 'Халиев М.С-У.', 'teacherCodeGroups': ['ofo-1-bi-25', 'ofo-2-bi-25']};
+
+    testWidgets('Настройки преподавателя: свои предметы и уже разрешённые уведомления', (tester) async {
+      await _start(tester, prefs: teacherPrefs);
+      await tester.tap(find.text('Настройки').last);
+      await _settle(tester);
+      expect(find.text('Название и цвет каждого вашего предмета'), findsOneWidget);
+      expect(find.text('Разрешить уведомления'), findsNothing);
+    });
 
     testWidgets('первый запуск: «Я преподаватель» → поиск себя в списке → расписание, где вместо преподавателя группы', (tester) async {
       await _start(tester);

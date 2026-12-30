@@ -317,7 +317,7 @@ class _DayPage extends ConsumerWidget {
         : mergeParallel(lessons).firstWhere((l) => l.pair == focused.pair && l.subject == focused.subject && l.kind == focused.kind);
 
     // Подсказка про виджет — внутри списка, а не над ним: так она прокручивается и не отнимает место на узких экранах
-    final children = <Widget>[const WidgetPromo()];
+    final children = <Widget>[];
     if (focus != null) {
       children.add(Padding(
         padding: const EdgeInsets.only(bottom: Gap.lg),
@@ -392,6 +392,7 @@ class _DayPage extends ConsumerWidget {
       ));
     }
 
+    children.add(const WidgetPromo());
     if (!ref.watch(isTeacherModeProvider)) {
       children.add(Padding(
         padding: const EdgeInsets.only(top: Gap.sm),

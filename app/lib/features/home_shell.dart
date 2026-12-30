@@ -12,6 +12,7 @@ import '../app_state.dart';
 import '../core/bells.dart' show moscowToday;
 import '../domain/notification_plan.dart';
 import '../theme/next_design.dart';
+import '../theme/tokens.dart';
 import '../usage_ping.dart';
 import 'update_banner.dart';
 import '../widget_bridge/deep_links.dart';
@@ -22,6 +23,9 @@ import 'search/search_screen.dart';
 import 'settings/settings_screen.dart';
 import 'today/today_screen.dart';
 import 'week/week_screen.dart';
+
+// Живёт до закрытия приложения, даже если пользователь сменил группу.
+final _notificationPromptShown = Provider((ref) => ValueNotifier(false));
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -156,10 +160,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     }
   }
 
-  /// Спрашиваем разрешение на уведомления (Android 13+) при запуске, пока оно не выдано, но не больше двух раз:
-  /// после двух отказов Android окно больше не показывает, и включить уведомления можно только в настройках (кнопка в «Настройки → Уведомления»).
   Future<void> _askNotificationPermissionOnce() async {
-    if (kIsWeb) return; // в браузере разрешение на уведомления не нужно
+    if (kIsWeb || !mounted) return;
     final prefs = ref.read(sharedPreferencesProvider);
     // в прошлых версиях хранился флаг «спрашивали»: считаем его одним вопросом
     final asked = prefs.getInt('notificationAskCount') ?? ((prefs.getBool('notificationPermissionAsked') ?? false) ? 1 : 0);
@@ -168,8 +170,32 @@ class _HomeShellState extends ConsumerState<HomeShell>
       final gateway = ref.read(notificationGatewayProvider);
       await gateway.init();
       if (await gateway.areEnabled()) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final shown = ref.read(_notificationPromptShown);
+      if (shown.value) return;
+      final settings = ref.read(settingsProvider);
+      final minutes = settings.notifyBeforeMin;
+      if (minutes == 0 && !settings.eveningHomeworkReminder) return;
+      shown.value = true;
+      final answer = showModalBottomSheet<bool>(
+        context: context,
+        builder: (context) => SafeArea(child: SingleChildScrollView(
+          padding: const EdgeInsets.all(Gap.lg),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(minutes == 0
+                ? 'Напоминать вечером о ДЗ на завтра?'
+                : 'Напомнить за $minutes минут до пары и подсказать аудиторию?',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: Gap.lg),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Разрешить')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Позже')),
+          ]),
+        )),
+      );
       await prefs.setInt('notificationAskCount', asked + 1);
+      if (await answer != true || !mounted) return;
       await gateway.requestPermission();
+      if (mounted) ref.invalidate(notificationEnabledProvider);
     } catch (_) {}
     _scheduleRefresh();
   }
