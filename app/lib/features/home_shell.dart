@@ -195,6 +195,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       await prefs.setInt('notificationAskCount', asked + 1);
       if (await answer != true || !mounted) return;
       await gateway.requestPermission();
+      if (mounted) ref.invalidate(notificationEnabledProvider);
     } catch (_) {}
     _scheduleRefresh();
   }

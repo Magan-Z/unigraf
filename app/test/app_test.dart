@@ -1708,6 +1708,11 @@ void main() {
     await tester.tap(find.text('Разрешить уведомления'));
     await _settle(tester);
     expect(gateway.settingsOpened, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    gateway.granted = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(find.text('Разрешить уведомления'), findsNothing);
   });
 
   testWidgets('Уведомления: нажатие открывает нужный день или вкладку «ДЗ»', (tester) async {
@@ -1844,6 +1849,14 @@ void main() {
     const teacher = 'Халиев Магомед Сайд-Усманович';
     const teacherPrefs = {'role': 'teacher', 'teacherName': teacher};
     const teacherSession = {'teacherToken': 'tok-teacher-TEACHCODE', 'teacherCodeName': 'Халиев М.С-У.', 'teacherCodeGroups': ['ofo-1-bi-25', 'ofo-2-bi-25']};
+
+    testWidgets('Настройки преподавателя: свои предметы и уже разрешённые уведомления', (tester) async {
+      await _start(tester, prefs: teacherPrefs);
+      await tester.tap(find.text('Настройки').last);
+      await _settle(tester);
+      expect(find.text('Название и цвет каждого вашего предмета'), findsOneWidget);
+      expect(find.text('Разрешить уведомления'), findsNothing);
+    });
 
     testWidgets('первый запуск: «Я преподаватель» → поиск себя в списке → расписание, где вместо преподавателя группы', (tester) async {
       await _start(tester);

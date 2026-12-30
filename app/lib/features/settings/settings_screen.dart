@@ -29,6 +29,18 @@ import '../update_banner.dart';
 import '../teacher/teacher_code_dialog.dart';
 import '../teacher/teacher_picker.dart';
 
+final notificationEnabledProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(listener.dispose);
+  final gateway = ref.watch(notificationGatewayProvider);
+  try {
+    await gateway.init();
+    return await gateway.areEnabled();
+  } catch (_) {
+    return false;
+  }
+});
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -182,7 +194,9 @@ class SettingsScreen extends ConsumerWidget {
           _Row(
             icon: Icons.color_lens_rounded,
             title: 'Настроить предметы',
-            subtitle: 'Название и цвет каждого предмета вашей группы',
+            subtitle: settings.isTeacher
+                ? 'Название и цвет каждого вашего предмета'
+                : 'Название и цвет каждого предмета вашей группы',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SubjectsScreen())),
           ),
         ]),
@@ -257,8 +271,8 @@ class SettingsScreen extends ConsumerWidget {
               value: settings.eveningHomeworkReminder,
               onChanged: notifier.setEveningHomeworkReminder,
             ),
-            Consumer(builder: (context, ref, _) {
-              return _Row(
+            if (ref.watch(notificationEnabledProvider).value == false)
+              _Row(
                 icon: Icons.notifications_active_rounded,
                 title: 'Разрешить уведомления',
                 subtitle: 'Если уведомления не приходят — нажмите, чтобы разрешить их в системе',
@@ -273,6 +287,7 @@ class SettingsScreen extends ConsumerWidget {
                     if (!allowed) opened = await gateway.openSystemSettings();
                   } catch (_) {}
                   if (!context.mounted) return;
+                  ref.invalidate(notificationEnabledProvider);
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                     content: Text(allowed
                         ? 'Уведомления разрешены'
@@ -281,8 +296,7 @@ class SettingsScreen extends ConsumerWidget {
                             : 'Уведомления запрещены. Включите их в настройках телефона: Приложения → UniGraf → Уведомления'),
                   ));
                 },
-              );
-            }),
+              ),
           ]),
 
         _Section(title: 'Данные', children: [
