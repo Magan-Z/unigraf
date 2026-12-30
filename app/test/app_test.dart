@@ -362,6 +362,9 @@ void main() {
       await _start(tester, prefs: profile, extraOverrides: [widgetPinnerProvider.overrideWithValue(pinner)]);
 
       expect(find.text('Виджет на главный экран'), findsOneWidget);
+      final promoY = tester.getTopLeft(find.text('Виджет на главный экран')).dy;
+      expect(promoY, greaterThan(tester.getBottomLeft(find.text('ЧТК и этика')).dy));
+      expect(promoY, lessThan(tester.getTopLeft(find.text('Мои правки')).dy));
       await tester.tap(find.text('Добавить'));
       await _settle(tester);
       expect(find.text('Какой виджет добавить?'), findsOneWidget);
