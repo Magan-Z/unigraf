@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport, ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_sheet.dart';
 import '../../app_state.dart';
 import '../../core/bells.dart';
 import '../../core/formatting.dart';
@@ -177,10 +178,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
 
         final shownDay = _dayFor(_page);
         final monday = shownDay.subtract(Duration(days: shownDay.weekday - 1));
-        final counts = [
+        final week = [
           for (var i = 0; i < 7; i++)
-            pairCount(resolve(monday.add(Duration(days: i)), data.index, data.schedule, data.profile, overrides: data.overrides, forcedWeek: data.forcedWeek)),
+            resolve(monday.add(Duration(days: i)), data.index, data.schedule, data.profile, overrides: data.overrides, forcedWeek: data.forcedWeek),
         ];
+        final styles = ref.watch(subjectStylesProvider);
+        final brightness = Theme.of(context).brightness;
 
         final shownLessons =
             resolve(shownDay, data.index, data.schedule, data.profile, overrides: data.overrides, forcedWeek: data.forcedWeek);
@@ -213,7 +216,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> with SingleTickerProv
             DayStrip(
               selected: shownDay,
               today: today,
-              lessonCounts: counts,
+              lessonCounts: [for (final day in week) pairCount(day)],
+              // По точке на пару; если пару ведут двое, она одна
+              lessonColors: [
+                for (final day in week) [for (final l in {for (final l in day) l.pair: l}.values) styles.tone(l.subject, brightness).accent],
+              ],
               onSelect: _goTo,
               onShiftWeek: (shift) => _goTo(shownDay.add(Duration(days: 7 * shift))),
               position: _pill,
@@ -326,7 +333,7 @@ class _HeaderState extends State<_Header> {
                 ),
                 child: Column(key: ValueKey(day), crossAxisAlignment: CrossAxisAlignment.start, children: [
                   // Название дня сжимается, а не ломается посередине слова (при крупном системном шрифте)
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(dayTitle(day), maxLines: 1, style: theme.textTheme.headlineMedium)),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(dayHeading(day), maxLines: 1, style: theme.textTheme.headlineMedium)),
                   Text(summary, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
                 ]),
               ),
@@ -603,10 +610,14 @@ class _EditsButton extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => FilledButton.tonalIcon(
-        onPressed: () => showDayEdits(context, day),
-        icon: const Icon(Icons.edit_calendar_rounded, size: 20),
-        label: Text(count == 0 ? 'Мои правки' : 'Мои правки ($count)'),
+  Widget build(BuildContext context) => MorphSource(
+        radius: Radii.md,
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        child: FilledButton.tonalIcon(
+          onPressed: () => showDayEdits(context, day),
+          icon: const Icon(Icons.edit_calendar_rounded, size: 20),
+          label: Text(count == 0 ? 'Мои правки' : 'Мои правки ($count)'),
+        ),
       );
 }
 

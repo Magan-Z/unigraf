@@ -5,19 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app_state.dart';
-import '../../theme/next_design.dart';
 import '../../widget_bridge/widget_pinner.dart';
+import 'app_sheet.dart';
 
 /// Возвращает true, если виджет попросили добавить.
 Future<bool> showWidgetPicker(BuildContext context) async {
   final container = ProviderScope.containerOf(context);
   final messenger = ScaffoldMessenger.of(context);
-  final choice = await showModalBottomSheet<WidgetChoice>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final choice = await showAppSheet<WidgetChoice>(
+    context,
     builder: (sheetContext) => SafeArea(
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

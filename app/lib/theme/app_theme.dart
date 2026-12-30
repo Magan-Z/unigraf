@@ -123,14 +123,16 @@ ThemeData buildTheme(ColorScheme scheme) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: isDark ? scheme.surfaceContainer : scheme.surface,
+      backgroundColor: isDark ? scheme.surfaceContainerLow : scheme.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl))),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: scheme.surfaceContainerHigh,
+      backgroundColor: isDark ? scheme.surfaceContainer : scheme.surface, // как у окон снизу
       surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: Gap.xl),
+      constraints: const BoxConstraints(minWidth: 400, maxWidth: 520), // на телефоне — во всю ширину с полями
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.xl)),
       titleTextStyle: text.titleLarge,
     ),

@@ -12,6 +12,7 @@ import '../../domain/models.dart';
 import '../../theme/next_design.dart';
 import '../../theme/subject_palette.dart';
 import '../../theme/tokens.dart';
+import 'app_sheet.dart';
 import 'homework_badge.dart';
 import 'press_scale.dart';
 import 'room_plate.dart';
@@ -228,8 +229,8 @@ class LessonTile extends ConsumerWidget {
 
     // Значок ДЗ лежит поверх карточки отдельным слоем (не внутри неё): у него своё нажатие и своя подпись для читалки,
     // а в веб-версии с включённой доступностью нажатие не уходит в саму карточку.
-    if (homework.isEmpty || onHomework == null) return tile;
-    return Stack(fit: StackFit.passthrough, children: [
+    if (homework.isEmpty || onHomework == null) return onTap == null ? tile : MorphSource(child: tile);
+    final stack = Stack(fit: StackFit.passthrough, children: [
       tile,
       Positioned(
         top: HomeworkBadge.top,
@@ -237,6 +238,7 @@ class LessonTile extends ConsumerWidget {
         child: HomeworkBadge(homework: homework, onPressed: onHomework!),
       ),
     ]);
+    return MorphSource(child: stack);
   }
 }
 

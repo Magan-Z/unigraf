@@ -23,8 +23,9 @@ class RoomPlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPlainNumber = room.length <= 6;
     final fontSize = isPlainNumber ? size : size * 0.62;
+    // Предел ширины растёт вместе со шрифтом: при крупном «3 корпус» обрезался до «3 корп…»
     final plate = ConstrainedBox(
-      constraints: BoxConstraints(minWidth: 60, maxWidth: isPlainNumber ? double.infinity : 110),
+      constraints: BoxConstraints(minWidth: 60, maxWidth: isPlainNumber ? double.infinity : MediaQuery.textScalerOf(context).scale(110)),
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: isPlainNumber ? Gap.md : Gap.sm, vertical: 9),
         decoration: BoxDecoration(color: tone.container, borderRadius: BorderRadius.circular(Radii.md - 2)),

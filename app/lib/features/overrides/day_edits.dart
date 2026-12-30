@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_dialog.dart';
 import '../../app_state.dart';
 import '../../core/formatting.dart';
 import '../../domain/assessments.dart';
@@ -16,16 +17,17 @@ import '../../domain/overrides_text.dart';
 import '../../domain/pair_suggestions.dart';
 import '../../domain/search.dart' show teacherFullName;
 import '../../domain/week_view.dart';
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import '../../data/remote/shared_api.dart';
 import '../../group_actions.dart';
-import '../common/lesson_widgets.dart' show KindBadge;
-import '../common/room_plate.dart';
+import '../common/sliding_segments.dart';
+import '../common/tint_badge.dart';
 import '../common/suggest_field.dart';
 import 'announce_dialog.dart';
+import 'lesson_menu_widgets.dart';
 import '../homework/add_homework_sheet.dart';
 import '../settings/subject_style_editor.dart';
+import '../common/app_sheet.dart';
 
 /// Подсказки для окон «Изменить пару» и «Своя пара»: из расписания группы и (если уже загружено) всего института.
 PairSuggestions _suggestionsFrom(ProviderContainer container) {
@@ -53,7 +55,7 @@ Future<Override?> _askAnnounce(BuildContext context, ProviderContainer container
     hint = 'Объявление увидит ${mine.isEmpty ? 'ваша подгруппа' : 'ваша подгруппа (${mine.first})'}. '
         'Чтобы объявить для всей группы, добавьте экзамен через «Добавить пару».';
   }
-  return showDialog<Override>(
+  return showAppDialog<Override>(
     context: context,
     builder: (_) => AnnounceDialog(lesson: lesson, options: options, initial: initial, forGroup: forGroup, groupHint: hint),
   );
@@ -115,156 +117,146 @@ Future<void> showLessonActions(BuildContext context, ResolvedLesson tapped) {
     }
   }
 
-  return showModalBottomSheet<void>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    useSafeArea: true,
-    isScrollControlled: true,
+  final styles = container.read(subjectStylesProvider);
+  final tone = styles.tone(lesson.subject, Theme.of(context).brightness);
+
+  return showAppSheet<void>(
+    context,
+    tint: tone.container.withValues(alpha: 0.5),
     builder: (sheetContext) {
       void close() => Navigator.of(sheetContext).pop();
-      final theme = Theme.of(sheetContext);
-      final tone = container.read(subjectStylesProvider).tone(lesson.subject, theme.brightness);
-      final plate = lesson.room == null ? null : RoomPlate(room: lesson.room!, tone: tone, size: 28);
-      final largeText = MediaQuery.textScalerOf(sheetContext).scale(1) > 1.3; // табличка уходит под текст, как в карточке
+
+      void addHomework() {
+        close();
+        showAddHomework(context, subject: lesson.subject);
+      }
+
+      Future<void> change() async {
+        close();
+        final suggestions = _suggestionsFrom(container);
+        final changed = await showAppDialog<Override>(context: context, builder: (_) => _ReplaceDialog(lesson: lesson, suggestions: suggestions));
+        if (changed != null) await save([changed]);
+      }
+
+      Future<void> moveLesson() async {
+        close();
+        final move = await showAppDialog<_Move>(context: context, builder: (_) => _MoveDialog(lesson: lesson));
+        if (move == null) return;
+        // Если пара уже была изменена вами, сначала убираем эти правки (новое место получит её текущие данные)
+        await repo.clearPair(lesson.date, lesson.pair);
+        await save([
+          Override(
+            date: lesson.date,
+            pair: lesson.pair,
+            type: OverrideType.cancel,
+            repeatWeekly: move.repeat,
+            matchSubject: move.repeat ? lesson.subject : null,
+          ),
+          Override(
+            date: move.date,
+            pair: move.pair,
+            type: OverrideType.add,
+            subject: lesson.subject,
+            teacher: lesson.teacher,
+            room: lesson.room,
+            kind: lesson.kind,
+            note: 'перенесено',
+            repeatWeekly: move.repeat,
+          ),
+        ]);
+      }
 
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            // Шапка повторяет карточку, на которую нажали: предмет слева, табличка аудитории справа
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.md),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    KindBadge(lesson.kind, tone: tone),
-                    const SizedBox(height: 2),
-                    Text(lesson.subject, style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 2),
-                    Text('${dayTitle(lesson.date)}, ${lesson.pair} пара', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                    if (largeText && plate != null) Padding(padding: const EdgeInsets.only(top: Gap.sm), child: plate),
-                  ]),
-                ),
-                if (!largeText && plate != null) ...[const SizedBox(width: Gap.md), plate],
+            LessonMenuHeader(lesson: lesson, name: lesson.subject, tone: tone),
+            QuickActions(tone: tone, actions: [
+              QuickAction(isTeacher ? Icons.send_rounded : Icons.assignment_add, isTeacher ? 'Отправить ДЗ студентам' : 'Добавить ДЗ', addHomework),
+              if (!isTeacher) ...[
+                QuickAction(Icons.edit_rounded, 'Изменить', change),
+                QuickAction(Icons.drive_file_move_rounded, 'Перенести', moveLesson),
+              ],
+            ]),
+            if (teacherName != null || lesson.withGroups.isNotEmpty)
+              ActionCard(children: [
+                if (teacherName != null)
+                  ActionRow(
+                    icon: isTeacher ? Icons.groups_rounded : Icons.person_rounded,
+                    hue: Hue.sky,
+                    title: teacherName,
+                    subtitle: isTeacher ? 'Группы' : 'Преподаватель',
+                  ),
+                if (lesson.withGroups.isNotEmpty)
+                  ActionRow(
+                    icon: Icons.groups_rounded,
+                    hue: Hue.teal,
+                    title: lesson.kind == LessonKind.lecture ? 'Лекция вместе с группами' : 'Пара вместе с группами',
+                    subtitle: lesson.withGroups.join(', '),
+                  ),
               ]),
-            ),
-            if (teacherName != null)
-              ListTile(
-                leading: Icon(isTeacher ? Icons.groups_rounded : Icons.person_rounded),
-                title: Text(teacherName),
-                subtitle: Text(isTeacher ? 'Группы' : 'Преподаватель'),
-              ),
-            if (lesson.withGroups.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.groups_rounded),
-                title: Text(lesson.kind == LessonKind.lecture ? 'Лекция вместе с группами' : 'Пара вместе с группами'),
-                subtitle: Text(lesson.withGroups.join(', ')),
-              ),
-            ListTile(
-              leading: Icon(isTeacher ? Icons.send_rounded : Icons.assignment_add),
-              title: Text(isTeacher ? 'Отправить ДЗ студентам' : 'Добавить ДЗ'),
-              onTap: () {
-                close();
-                showAddHomework(context, subject: lesson.subject);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.color_lens_rounded),
-              title: const Text('Название и цвет'),
-              subtitle: const Text('Своё короткое название и цвет предмета'),
-              onTap: () {
-                close();
-                showSubjectStyleEditor(context, lesson.subject);
-              },
-            ),
-            if (!isTeacher) ...[
-            ListTile(
-              leading: const Icon(Icons.edit_rounded),
-              title: const Text('Изменить'),
-              subtitle: const Text('Другая аудитория, преподаватель или заметка'),
-              onTap: () async {
-                close();
-                final suggestions = _suggestionsFrom(container);
-                final changed = await showDialog<Override>(context: context, builder: (_) => _ReplaceDialog(lesson: lesson, suggestions: suggestions));
-                if (changed != null) await save([changed]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.drive_file_move_rounded),
-              title: const Text('Перенести'),
-              subtitle: const Text('На другую пару или в другой день'),
-              onTap: () async {
-                close();
-                final move = await showDialog<_Move>(context: context, builder: (_) => _MoveDialog(lesson: lesson));
-                if (move == null) return;
-                // Если пара уже была изменена вами, сначала убираем эти правки (новое место получит её текущие данные)
-                await repo.clearPair(lesson.date, lesson.pair);
-                await save([
-                  Override(
-                    date: lesson.date,
-                    pair: lesson.pair,
-                    type: OverrideType.cancel,
-                    repeatWeekly: move.repeat,
-                    matchSubject: move.repeat ? lesson.subject : null,
-                  ),
-                  Override(
-                    date: move.date,
-                    pair: move.pair,
-                    type: OverrideType.add,
-                    subject: lesson.subject,
-                    teacher: lesson.teacher,
-                    room: lesson.room,
-                    kind: lesson.kind,
-                    note: 'перенесено',
-                    repeatWeekly: move.repeat,
-                  ),
-                ]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.event_busy_rounded),
-              title: const Text('Отменить пару'),
-              subtitle: const Text('Только у вас, на этот день'),
-              onTap: () async {
-                close();
-                await save([Override(date: lesson.date, pair: lesson.pair, type: OverrideType.cancel)]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.event_repeat_rounded),
-              title: const Text('Отменить каждую неделю'),
-              subtitle: Text('С ${dateText(lesson.date)} и далее по каждому дню недели «${weekdayNames[lesson.date.weekday]}»'),
-              onTap: () async {
-                close();
-                await save([
-                  Override(date: lesson.date, pair: lesson.pair, type: OverrideType.cancel, repeatWeekly: true, matchSubject: lesson.subject),
-                ]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.quiz_rounded),
-              title: const Text('Отметить аттестацию или экзамен'),
-              subtitle: const Text('Аттестация, зачёт, экзамен — только у вас'),
-              onTap: () async {
-                close();
-                final announced = await _askAnnounce(context, container, lesson, forGroup: false);
-                if (announced != null) await save([announced]);
-              },
-            ),
-            if (lesson.isPersonal || rulesForThisPair.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.undo_rounded),
-                title: const Text('Вернуть как было'),
-                subtitle: hasRepeatingRule ? const Text('Правка действует каждую неделю — она будет убрана для всех недель') : null,
-                onTap: () async {
+            ActionCard(children: [
+              ActionRow(
+                icon: Icons.color_lens_rounded,
+                hue: Hue.violet,
+                title: 'Название и цвет',
+                subtitle: 'Своё короткое название и цвет предмета',
+                onTap: () {
                   close();
-                  await repo.clearPair(lesson.date, lesson.pair);
-                  for (final rule in rulesForThisPair.where((o) => o.repeatWeekly)) {
-                    await repo.delete(rule.id!);
-                  }
-                  container.invalidate(overridesProvider);
+                  showSubjectStyleEditor(context, lesson.subject);
                 },
               ),
-            if (isEditor)
+              if (!isTeacher) ...[
+                ActionRow(
+                  icon: Icons.quiz_rounded,
+                  hue: Hue.amber,
+                  title: 'Отметить аттестацию или экзамен',
+                  subtitle: 'Аттестация, зачёт, экзамен — только у вас',
+                  onTap: () async {
+                    close();
+                    final announced = await _askAnnounce(context, container, lesson, forGroup: false);
+                    if (announced != null) await save([announced]);
+                  },
+                ),
+                ActionRow(
+                  icon: Icons.event_busy_rounded,
+                  hue: Hue.rose,
+                  title: 'Отменить пару',
+                  subtitle: 'Только у вас, на этот день',
+                  onTap: () async {
+                    close();
+                    await save([Override(date: lesson.date, pair: lesson.pair, type: OverrideType.cancel)]);
+                  },
+                ),
+                ActionRow(
+                  icon: Icons.event_repeat_rounded,
+                  hue: Hue.rose,
+                  title: 'Отменить каждую неделю',
+                  subtitle: 'С ${dateText(lesson.date)} и далее по каждому дню недели «${weekdayNames[lesson.date.weekday]}»',
+                  onTap: () async {
+                    close();
+                    await save([
+                      Override(date: lesson.date, pair: lesson.pair, type: OverrideType.cancel, repeatWeekly: true, matchSubject: lesson.subject),
+                    ]);
+                  },
+                ),
+                if (lesson.isPersonal || rulesForThisPair.isNotEmpty)
+                  ActionRow(
+                    icon: Icons.undo_rounded,
+                    hue: Hue.green,
+                    title: 'Вернуть как было',
+                    subtitle: hasRepeatingRule ? 'Правка действует каждую неделю — она будет убрана для всех недель' : null,
+                    onTap: () async {
+                      close();
+                      await repo.clearPair(lesson.date, lesson.pair);
+                      for (final rule in rulesForThisPair.where((o) => o.repeatWeekly)) {
+                        await repo.delete(rule.id!);
+                      }
+                      container.invalidate(overridesProvider);
+                    },
+                  ),
+              ],
+            ]),
+            if (isEditor && !isTeacher)
               _EditorSection(
                 lesson: lesson,
                 container: container,
@@ -275,8 +267,6 @@ Future<void> showLessonActions(BuildContext context, ResolvedLesson tapped) {
                 dialogContext: context,
                 suggestions: () => _suggestionsFrom(container),
               ),
-            ],
-            const SizedBox(height: Gap.sm),
           ]),
         ),
       );
@@ -331,41 +321,41 @@ class _EditorSectionState extends State<_EditorSection> {
     final who = _forAll ? 'у всей группы' : 'у вашей подгруппы';
     final dialogContext = widget.dialogContext;
 
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      const Divider(),
-      ListTile(
-        dense: true,
-        leading: Icon(Icons.groups_rounded, color: theme.colorScheme.primary),
-        title: Text(widget.hasSubgroups ? 'Для других студентов (вы староста)' : 'Для всей группы (вы староста)',
-            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
-      ),
-      if (widget.hasSubgroups)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Gap.lg),
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text('Моя подгруппа', textAlign: TextAlign.center)),
-              ButtonSegment(value: true, label: Text('Вся группа', textAlign: TextAlign.center)),
-            ],
-            selected: {_whole},
-            onSelectionChanged: (v) => setState(() => _whole = v.first),
+    return ActionCard(
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, Gap.sm),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+            widget.hasSubgroups ? 'Для других студентов (вы староста)' : 'Для всей группы (вы староста)',
+            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
           ),
-        ),
-      ListTile(
-        leading: const Icon(Icons.edit_rounded),
-        title: Text('Изменить для $target'),
-        subtitle: Text('Аудитория, преподаватель или заметка — $who'),
+          if (widget.hasSubgroups) ...[
+            const SizedBox(height: Gap.md),
+            SlidingSegments<bool>(
+              segments: const [Segment(false, 'Моя подгруппа'), Segment(true, 'Вся группа')],
+              selected: _whole,
+              onChanged: (v) => setState(() => _whole = v),
+            ),
+          ],
+        ]),
+      ),
+      children: [
+      ActionRow(
+        icon: Icons.edit_rounded,
+        hue: Hue.indigo,
+        title: 'Изменить для $target',
+        subtitle: 'Аудитория, преподаватель или заметка — $who',
         onTap: () async {
           widget.close();
-          final changed = await showDialog<Override>(context: dialogContext, builder: (_) => _ReplaceDialog(lesson: lesson, suggestions: widget.suggestions()));
+          final changed = await showAppDialog<Override>(context: dialogContext, builder: (_) => _ReplaceDialog(lesson: lesson, suggestions: widget.suggestions()));
           if (changed != null) await _save([changed]);
         },
       ),
-      ListTile(
-        leading: const Icon(Icons.quiz_rounded),
-        title: const Text('Объявить аттестацию, зачёт или экзамен'),
-        subtitle: Text(widget.hasSubgroups ? 'Для вашей подгруппы — у всех, кто в ней' : 'У всей группы'),
+      ActionRow(
+        icon: Icons.quiz_rounded,
+        hue: Hue.amber,
+        title: 'Объявить аттестацию, зачёт или экзамен',
+        subtitle: widget.hasSubgroups ? 'Для вашей подгруппы — у всех, кто в ней' : 'У всей группы',
         onTap: () async {
           widget.close();
           final announced = await _askAnnounce(dialogContext, widget.container, lesson, forGroup: true);
@@ -373,12 +363,13 @@ class _EditorSectionState extends State<_EditorSection> {
           if (announced != null) await widget.save([announced], whole: !widget.hasSubgroups);
         },
       ),
-      ListTile(
-        leading: const Icon(Icons.drive_file_move_rounded),
-        title: Text('Перенести для $target'),
+      ActionRow(
+        icon: Icons.drive_file_move_rounded,
+        hue: Hue.teal,
+        title: 'Перенести для $target',
         onTap: () async {
           widget.close();
-          final move = await showDialog<_Move>(context: dialogContext, builder: (_) => _MoveDialog(lesson: lesson));
+          final move = await showAppDialog<_Move>(context: dialogContext, builder: (_) => _MoveDialog(lesson: lesson));
           if (move == null) return;
           await _save([
             Override(
@@ -404,18 +395,20 @@ class _EditorSectionState extends State<_EditorSection> {
           ]);
         },
       ),
-      ListTile(
-        leading: const Icon(Icons.event_busy_rounded),
-        title: Text('Отменить пару для $target'),
-        subtitle: Text('На этот день, $who'),
+      ActionRow(
+        icon: Icons.event_busy_rounded,
+        hue: Hue.rose,
+        title: 'Отменить пару для $target',
+        subtitle: 'На этот день, $who',
         onTap: () async {
           widget.close();
           await _save([Override(date: lesson.date, pair: lesson.pair, type: OverrideType.cancel)]);
         },
       ),
-      ListTile(
-        leading: const Icon(Icons.event_repeat_rounded),
-        title: Text('Отменить для $target каждую неделю'),
+      ActionRow(
+        icon: Icons.event_repeat_rounded,
+        hue: Hue.rose,
+        title: 'Отменить для $target каждую неделю',
         onTap: () async {
           widget.close();
           await _save([
@@ -424,26 +417,25 @@ class _EditorSectionState extends State<_EditorSection> {
         },
       ),
       if (lesson.isGroup)
-        ListTile(
-          leading: const Icon(Icons.undo_rounded),
-          title: const Text('Убрать правку старосты'),
-          subtitle: const Text('Пара вернётся к расписанию — у всех, кого правка касалась'),
+        ActionRow(
+          icon: Icons.undo_rounded,
+        hue: Hue.green,
+          title: 'Убрать правку старосты',
+          subtitle: 'Пара вернётся к расписанию — у всех, кого правка касалась',
           onTap: () async {
             widget.close();
             await widget.removeEdits();
           },
         ),
-    ]);
+      ],
+    );
   }
 }
 
 /// «Мои правки на этот день»: список правок (чтобы вернуть отменённую пару) и добавление своей пары.
 Future<void> showDayEdits(BuildContext context, DateTime day) {
-  return showModalBottomSheet<void>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showAppSheet<void>(
+    context,
     builder: (_) => _DayEditsSheet(day: day),
   );
 }
@@ -535,7 +527,7 @@ class _DayEditsSheet extends ConsumerWidget {
               final suggestions = _suggestionsFrom(ProviderScope.containerOf(context));
               final messenger = ScaffoldMessenger.of(context);
               final actions = GroupEditorActions.of(context);
-              final added = await showDialog<_NewPair>(context: context, builder: (_) => _AddPairDialog(day: day, suggestions: suggestions, canShareWithGroup: isEditor));
+              final added = await showAppDialog<_NewPair>(context: context, builder: (_) => _AddPairDialog(day: day, suggestions: suggestions, canShareWithGroup: isEditor));
               if (added == null) return;
               if (!added.forGroup) {
                 await repo.save(added.override);
@@ -688,7 +680,7 @@ class _MoveDialogState extends State<_MoveDialog> {
           const SizedBox(height: Gap.sm),
           OutlinedButton.icon(
             icon: const Icon(Icons.event_rounded),
-            label: Text(dayTitle(_date)),
+            label: Text(dayHeading(_date)),
             onPressed: () async {
               final picked = await showDatePicker(
                 context: context,
@@ -700,7 +692,7 @@ class _MoveDialogState extends State<_MoveDialog> {
             },
           ),
           const SizedBox(height: Gap.md),
-          Wrap(spacing: Gap.sm, children: [
+          Wrap(spacing: Gap.sm, runSpacing: Gap.xs, children: [
             for (var p = 1; p <= 5; p++) ChoiceChip(label: Text('$p пара'), selected: _pair == p, onSelected: (_) => setState(() => _pair = p)),
           ]),
           const SizedBox(height: Gap.sm),
@@ -766,7 +758,7 @@ class _AddPairDialogState extends State<_AddPairDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Номер пары'),
           const SizedBox(height: Gap.sm),
-          Wrap(spacing: Gap.sm, children: [
+          Wrap(spacing: Gap.sm, runSpacing: Gap.xs, children: [
             for (var p = 1; p <= 5; p++) ChoiceChip(label: Text('$p'), selected: _pair == p, onSelected: (_) => setState(() => _pair = p)),
           ]),
           const SizedBox(height: Gap.md),

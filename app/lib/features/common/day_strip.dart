@@ -1,6 +1,7 @@
 // Полоса дней недели: Пн … Вс. Выбранный день отмечает плашка, которая едет за листанием дней; сегодняшний обведён,
 // точка под числом — в этот день есть пары. Касание выбирает день, свайп по полосе листает неделю.
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/formatting.dart';
@@ -14,6 +15,7 @@ class DayStrip extends StatefulWidget {
     required this.selected,
     required this.today,
     required this.lessonCounts,
+    this.lessonColors,
     required this.onSelect,
     required this.onShiftWeek,
     required this.position,
@@ -25,6 +27,9 @@ class DayStrip extends StatefulWidget {
 
   /// Сколько пар в каждый из 7 дней недели (понедельник … воскресенье).
   final List<int> lessonCounts;
+
+  /// Цвета предметов по парам каждого дня: под числом по точке на пару. Без них — одна общая точка.
+  final List<List<Color>>? lessonColors;
   final ValueChanged<DateTime> onSelect;
 
   /// −1 — предыдущая неделя, +1 — следующая.
@@ -104,7 +109,9 @@ class _Week extends StatelessWidget {
               position: strip.position,
               isSelected: monday.add(Duration(days: i)) == strip.selected,
               isToday: monday.add(Duration(days: i)) == strip.today,
+              isPast: monday.add(Duration(days: i)).isBefore(strip.today),
               count: strip.lessonCounts[i],
+              colors: strip.lessonColors?[i],
               onTap: () => strip.onSelect(monday.add(Duration(days: i))),
             ),
           ),
@@ -119,6 +126,8 @@ class _DayCell extends StatelessWidget {
     required this.isSelected,
     required this.isToday,
     required this.count,
+    required this.colors,
+    required this.isPast,
     required this.onTap,
   });
   final DateTime day;
@@ -127,6 +136,8 @@ class _DayCell extends StatelessWidget {
   final bool isSelected;
   final bool isToday;
   final int count;
+  final List<Color>? colors;
+  final bool isPast;
   final VoidCallback onTap;
 
   @override
@@ -155,11 +166,13 @@ class _DayCell extends StatelessWidget {
                 const SizedBox(height: Gap.xs),
                 _number(scheme, theme),
                 const SizedBox(height: Gap.xs),
-                // Точка: в этот день есть пары (не только цветом — ещё и в подписи для скринридера)
-                Container(
-                  width: 6,
+                // Точки: сколько в этот день пар и каких (не только цветом — ещё и в подписи для скринридера)
+                SizedBox(
                   height: 6,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: count > 0 ? scheme.tertiary : Colors.transparent),
+                  child: CustomPaint(
+                    size: const Size(40, 6),
+                    painter: _DotsPainter(count == 0 ? const [] : colors ?? [scheme.tertiary], faded: isPast),
+                  ),
                 ),
               ]),
             ),
@@ -201,6 +214,25 @@ class _DayCell extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Ряд точек по середине ячейки. У прошедших дней они бледнее.
+class _DotsPainter extends CustomPainter {
+  const _DotsPainter(this.colors, {required this.faded});
+  final List<Color> colors;
+  final bool faded;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const step = 7.0;
+    final left = size.width / 2 - step * (colors.length - 1) / 2;
+    for (final (i, color) in colors.indexed) {
+      canvas.drawCircle(Offset(left + step * i, size.height / 2), 2.5, Paint()..color = color.withValues(alpha: faded ? 0.4 : 1));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotsPainter old) => old.faded != faded || !listEquals(old.colors, colors);
 }
 
 const _pillSize = 40.0;

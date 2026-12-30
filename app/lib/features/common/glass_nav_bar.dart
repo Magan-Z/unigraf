@@ -16,11 +16,36 @@ import 'ambient_glow.dart' show SideFade;
 /// на слабой графике было 31–36 кадров в секунду вместо 57–60. Там стекло чуть плотнее, а вид почти тот же.
 const bool _kBlur = !kIsWeb;
 
+/// Как значок отзывается, когда вкладку выбрали: один короткий жест по его смыслу.
+enum NavMotion {
+  none,
+  page, // календарь: перелистнулся листок
+  squeeze, // столбцы недели сжались и разошлись
+  tilt, // планшет качнулся
+  look, // лупа обвела круг
+  turn; // шестерёнка провернулась
+
+  /// Положение значка в момент [t] (0…1). В начале и в конце он ровно на своём месте.
+  Matrix4 at(double t) {
+    final calm = 1 - t; // размах затухает
+    final wave = math.sin(t * math.pi * 2) * calm;
+    return switch (this) {
+      none => Matrix4.identity(),
+      page => Matrix4.diagonal3Values(1, 1 - 0.34 * math.sin(t * math.pi) * calm, 1)..setTranslationRaw(0, -5 * math.sin(t * math.pi) * calm, 0),
+      squeeze => Matrix4.diagonal3Values(1 - 0.42 * wave, 1 + 0.08 * wave, 1),
+      tilt => Matrix4.rotationZ(-0.42 * wave),
+      look => Matrix4.translationValues(-3.4 * math.sin(t * math.pi * 2) * calm, -3.4 * (1 - math.cos(t * math.pi * 2)) * 0.5, 0),
+      turn => Matrix4.rotationZ(-math.pi / 3 * (1 - kEaseOutExpo.transform(t))),
+    };
+  }
+}
+
 class GlassNavItem {
-  const GlassNavItem(this.icon, this.activeIcon, this.label);
+  const GlassNavItem(this.icon, this.activeIcon, this.label, {this.motion = NavMotion.none});
   final IconData icon;
   final IconData activeIcon;
   final String label;
+  final NavMotion motion;
 }
 
 class GlassNavBar extends StatefulWidget {
@@ -37,7 +62,10 @@ class GlassNavBar extends StatefulWidget {
   State<GlassNavBar> createState() => _GlassNavBarState();
 }
 
-class _GlassNavBarState extends State<GlassNavBar> with SingleTickerProviderStateMixin {
+class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin {
+  /// Жест значка выбранной вкладки: играет один раз после выбора.
+  late final AnimationController _beat = AnimationController(vsync: this, duration: const Duration(milliseconds: 520), value: 1);
+
   /// Где линза: 0 — первая вкладка, 1 — вторая, 1.5 — посередине между второй и третьей.
   late final AnimationController _pos = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
   bool _dragging = false;
@@ -48,7 +76,10 @@ class _GlassNavBarState extends State<GlassNavBar> with SingleTickerProviderStat
   @override
   void didUpdateWidget(GlassNavBar old) {
     super.didUpdateWidget(old);
-    if (old.index != widget.index && !_dragging) _go(widget.index);
+    if (old.index != widget.index) {
+      if (!_dragging) _go(widget.index);
+      if (!_still) _beat.forward(from: 0);
+    }
   }
 
   void _go(int i) => _still ? _pos.value = i.toDouble() : springTo(_pos, i.toDouble());
@@ -56,6 +87,7 @@ class _GlassNavBarState extends State<GlassNavBar> with SingleTickerProviderStat
   @override
   void dispose() {
     _pos.dispose();
+    _beat.dispose();
     super.dispose();
   }
 
@@ -175,7 +207,7 @@ class _GlassNavBarState extends State<GlassNavBar> with SingleTickerProviderStat
               child: Row(children: [
                 for (final (i, item) in widget.items.indexed)
                   Expanded(
-                    child: _Tab(item: item, index: i, selected: i == widget.index, position: _pos, onTap: () => widget.onSelect(i)),
+                    child: _Tab(item: item, index: i, selected: i == widget.index, position: _pos, beat: _beat, onTap: () => widget.onSelect(i)),
                   ),
               ]),
             ),
@@ -185,11 +217,12 @@ class _GlassNavBarState extends State<GlassNavBar> with SingleTickerProviderStat
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.item, required this.index, required this.selected, required this.position, required this.onTap});
+  const _Tab({required this.item, required this.index, required this.selected, required this.position, required this.beat, required this.onTap});
   final GlassNavItem item;
   final int index;
   final bool selected;
   final Animation<double> position;
+  final Animation<double> beat;
   final VoidCallback onTap;
 
   @override
@@ -215,14 +248,14 @@ class _Tab extends StatelessWidget {
             return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Transform.scale(
                 scale: 1 + 0.1 * near,
-                child: SizedBox(
+                child: _gesture(SizedBox(
                   width: 24,
                   height: 24,
                   child: Stack(children: [
                     if (near < 1) Icon(item.icon, size: 24, color: color.withValues(alpha: 1 - near)),
                     if (near > 0) Icon(item.activeIcon, size: 24, color: color.withValues(alpha: near)),
                   ]),
-                ),
+                )),
               ),
               const SizedBox(height: 2),
               // На узком экране длинная подпись («Настройки») чуть уменьшается, а не вылезает за свою вкладку
@@ -236,6 +269,14 @@ class _Tab extends StatelessWidget {
       ),
     );
   }
+
+  Widget _gesture(Widget icon) => !selected || item.motion == NavMotion.none
+      ? icon
+      : AnimatedBuilder(
+          animation: beat,
+          child: icon,
+          builder: (context, child) => beat.value >= 1 ? child! : Transform(alignment: Alignment.center, transform: item.motion.at(beat.value), child: child),
+        );
 }
 
 /// Линза под выбранной вкладкой: светлая капля с бликом по краю. Чем быстрее едет, тем сильнее вытянута.

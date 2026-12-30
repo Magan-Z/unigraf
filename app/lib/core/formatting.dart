@@ -11,6 +11,9 @@ const _monthsGenitive = [
 /// «четверг, 8 октября»
 String dayTitle(DateTime day) => '${weekdayNames[day.weekday]}, ${day.day} ${_monthsGenitive[day.month]}';
 
+/// «Среда, 8 октября» — для заголовков, где дата стоит первой.
+String dayHeading(DateTime day) => '${weekdayTitles[day.weekday]}, ${day.day} ${_monthsGenitive[day.month]}';
+
 /// «8 октября»
 String dateText(DateTime day) => '${day.day} ${_monthsGenitive[day.month]}';
 

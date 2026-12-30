@@ -10,6 +10,7 @@ import 'config.dart';
 import 'data/remote/shared_api.dart';
 import 'domain/teacher.dart';
 import 'background/background_sync.dart';
+import 'features/common/theme_reveal.dart';
 import 'features/home_shell.dart';
 import 'features/update_banner.dart';
 import 'features/onboarding/onboarding_screen.dart';
@@ -87,7 +88,8 @@ class UniGrafApp extends ConsumerWidget {
           themeMode: settings.themeMode,
           theme: theme(Brightness.light, lightDynamic),
           darkTheme: theme(Brightness.dark, darkDynamic),
-          builder: (context, child) => UpdateWatcher(child: child ?? const SizedBox.shrink()),
+          themeAnimationStyle: AnimationStyle.noAnimation, // переход между темами показывает ThemeReveal
+          builder: (context, child) => ThemeReveal(child: UpdateWatcher(child: child ?? const SizedBox.shrink())),
           home: updateRequired ? const UpdateRequiredScreen() : (needsOnboarding ? const OnboardingScreen() : const HomeShell()),
         );
       },

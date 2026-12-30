@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app_state.dart';
 import '../../domain/subject_styles.dart';
 import '../../theme/subject_palette.dart';
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
+import '../common/app_sheet.dart';
 
 /// Возвращает true, если что-то сохранено или сброшено.
 Future<bool> showSubjectStyleEditor(BuildContext context, String subject) async {
@@ -16,11 +16,8 @@ Future<bool> showSubjectStyleEditor(BuildContext context, String subject) async 
   // Загружаем сохранённое заранее, чтобы окно сразу показало текущие значения
   final current = (await container.read(subjectStyleMapProvider.future))[subject];
   if (!context.mounted) return false;
-  final result = await showModalBottomSheet<_Result>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final result = await showAppSheet<_Result>(
+    context,
     builder: (_) => _Editor(subject: subject, initial: current, automatic: container.read(subjectColorsProvider)[subject]),
   );
   if (result == null) return false;

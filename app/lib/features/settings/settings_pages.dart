@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_dialog.dart';
 import '../../app_state.dart';
 import '../../domain/homework.dart';
 import '../../domain/models.dart';
@@ -335,7 +336,7 @@ class _StarostaSection extends ConsumerWidget {
 
   Future<void> _enterCode(BuildContext context, WidgetRef ref) async {
     final container = ProviderScope.containerOf(context);
-    final session = await showDialog<EditorSession>(context: context, builder: (_) => _CodeDialog(container: container));
+    final session = await showAppDialog<EditorSession>(context: context, builder: (_) => _CodeDialog(container: container));
     if (session == null || !context.mounted) return;
     await syncGroupShared(container);
     if (!context.mounted) return;
@@ -384,7 +385,7 @@ class _StarostaSection extends ConsumerWidget {
           title: 'Выйти из режима старосты',
           subtitle: 'На этом телефоне. Код можно будет ввести снова только после того, как его выдадут заново',
           onTap: () async {
-            final ok = await showDialog<bool>(
+            final ok = await showAppDialog<bool>(
               context: context,
               builder: (context) => AlertDialog(
                 title: const Text('Выйти из режима старосты?'),
@@ -497,7 +498,7 @@ class _TeacherSection extends ConsumerWidget {
           title: 'Выйти из режима отправки',
           subtitle: 'На этом телефоне. Отправленные ДЗ останутся у студентов. Тот же код второй раз ввести не получится',
           onTap: () async {
-            final ok = await showDialog<bool>(
+            final ok = await showAppDialog<bool>(
               context: context,
               builder: (context) => AlertDialog(
                 title: const Text('Выйти из режима отправки?'),

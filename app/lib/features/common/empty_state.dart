@@ -42,13 +42,20 @@ class EmptyState extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (illustration != null)
-                  Illustration(
-                    illustration!,
-                    width: largeText
-                        ? 104
-                        : compact
-                        ? 144
-                        : 192,
+                  // Рисунок один раз мягко «встаёт» на место: чуть перелетает и успокаивается
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.84, end: 1),
+                    duration: Motion.of(context, const Duration(milliseconds: 640)),
+                    curve: Curves.easeOutBack,
+                    builder: (context, v, child) => Transform.scale(scale: v, alignment: Alignment.bottomCenter, child: child),
+                    child: Illustration(
+                      illustration!,
+                      width: largeText
+                          ? 104
+                          : compact
+                          ? 144
+                          : 192,
+                    ),
                   )
                 else
                   ExcludeSemantics(

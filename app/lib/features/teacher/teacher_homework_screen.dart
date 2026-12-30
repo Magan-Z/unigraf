@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_dialog.dart';
+import '../common/app_sheet.dart';
 import '../../app_state.dart';
 import '../../core/formatting.dart';
 import '../../data/remote/shared_api.dart';
@@ -54,11 +56,14 @@ class TeacherHomeworkScreen extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       floatingActionButton: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom), // над стеклянной панелью
-        child: FloatingActionButton.extended(
+        child: MorphSource(
+          radius: Radii.lg,
+          color: theme.colorScheme.primary,
+          child: FloatingActionButton.extended(
           onPressed: () => showTeacherHomeworkSheet(context),
           icon: const Icon(Icons.send_rounded),
           label: const Text('Отправить ДЗ'),
-        ),
+        )),
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -268,7 +273,7 @@ class _SentTile extends ConsumerWidget {
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     final actions = TeacherActions.of(context);
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Удалить ДЗ?'),

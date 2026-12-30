@@ -164,13 +164,13 @@ void main() {
     await _start(tester, prefs: profile); // среда 7 октября
     await tester.tap(find.bySemanticsLabel(RegExp('^Суббота, 10 октября')));
     await _settle(tester);
-    expect(find.textContaining('суббота, 10 октября'), findsOneWidget);
+    expect(find.textContaining('Суббота, 10 октября'), findsOneWidget);
     await tester.tap(find.byTooltip('Предыдущий день'));
     await _settle(tester);
-    expect(find.textContaining('пятница, 9 октября'), findsOneWidget);
+    expect(find.textContaining('Пятница, 9 октября'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Сегодня'));
     await _settle(tester);
-    expect(find.textContaining('среда, 7 октября'), findsOneWidget);
+    expect(find.textContaining('Среда, 7 октября'), findsOneWidget);
     expect(find.text('Идёт сейчас'), findsOneWidget);
   });
 
@@ -185,7 +185,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Идёт сейчас'), findsNothing); // пар среды на экране нет
     await _settle(tester);
-    expect(day(), startsWith('суббота'));
+    expect(day(), startsWith('Суббота'));
 
     // Расписание обновилось посреди перелёта: ошибки нет, день открыт
     final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
@@ -194,7 +194,7 @@ void main() {
     container.invalidate(groupSharedProvider);
     await _settle(tester);
     expect(tester.takeException(), isNull);
-    expect(day(), startsWith('среда'));
+    expect(day(), startsWith('Среда'));
     expect(find.text('Идёт сейчас'), findsOneWidget);
   });
 
@@ -225,12 +225,12 @@ void main() {
   testWidgets('После последней пары открывается следующий учебный день', (tester) async {
     // 07.10.2026 18:30 по Москве — пары кончились → показывается четверг 08.10
     await _start(tester, prefs: profile, now: DateTime.utc(2026, 10, 7, 15, 30));
-    expect(find.textContaining('четверг, 8 октября'), findsOneWidget);
+    expect(find.textContaining('Четверг, 8 октября'), findsOneWidget);
   });
 
   testWidgets('Воскресенье → открывается понедельник', (tester) async {
     await _start(tester, prefs: profile, now: DateTime.utc(2026, 10, 11, 9, 0));
-    expect(find.textContaining('понедельник, 12 октября'), findsOneWidget);
+    expect(find.textContaining('Понедельник, 12 октября'), findsOneWidget);
   });
 
   testWidgets('ДЗ: долгое нажатие на пару → срок сам = следующее занятие → появляется в списке ДЗ', (tester) async {
@@ -242,7 +242,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Новое ДЗ'), findsOneWidget);
     // ЧТК в среду есть каждую неделю (1 нед — лекция, 2 нед — практика) → следующее занятие 14 октября
-    expect(find.textContaining('среда, 14 октября'), findsOneWidget);
+    expect(find.textContaining('Среда, 14 октября'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).last, 'Прочитать главу 3');
     await tester.pump();
@@ -384,11 +384,11 @@ void main() {
   testWidgets('Быстрые действия на значке: ссылки открывают «Завтра», «Неделю» и «Поиск»', (tester) async {
     final links = FakeLinks();
     await _start(tester, prefs: profile, extraOverrides: [linkChannelProvider.overrideWithValue(links)]); // среда 7 октября
-    expect(find.textContaining('среда, 7 октября'), findsWidgets);
+    expect(find.textContaining('Среда, 7 октября'), findsWidgets);
 
     links.send('unigraf://day/tomorrow');
     await _settle(tester);
-    expect(find.textContaining('четверг, 8 октября'), findsWidgets);
+    expect(find.textContaining('Четверг, 8 октября'), findsWidgets);
 
     links.send('unigraf://week');
     await _settle(tester);
@@ -1844,7 +1844,7 @@ void main() {
     await _settle(tester);
     await tester.pumpAndSettle(); // дать странице докатиться до конца
     await _settle(tester);
-    expect(find.textContaining('пятница, 9 октября'), findsOneWidget);
+    expect(find.textContaining('Пятница, 9 октября'), findsOneWidget);
     expect(find.text('Пар нет'), findsOneWidget);
 
     await tester.tap(find.text('Мои правки').hitTestable());

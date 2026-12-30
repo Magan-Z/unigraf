@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_sheet.dart';
 import '../../app_state.dart';
 import '../../core/bells.dart';
 import '../../core/formatting.dart';
@@ -582,7 +583,7 @@ class _LessonRow extends ConsumerWidget {
       customSemanticsActions: {
         if (!homework.isEmpty) const CustomSemanticsAction(label: 'Открыть домашнее задание'): () => showLessonHomework(context, l),
       },
-      child: ExcludeSemantics(child: row),
+      child: ExcludeSemantics(child: MorphSource(radius: Radii.md, color: bg, child: row)),
     );
   }
 }

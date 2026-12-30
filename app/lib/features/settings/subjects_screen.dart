@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_dialog.dart';
 import '../../app_state.dart';
 import '../../domain/subject_styles.dart';
 import '../../theme/tokens.dart';
@@ -33,7 +34,7 @@ class SubjectsScreen extends ConsumerWidget {
           if (styles.styles.isNotEmpty)
             TextButton(
               onPressed: () async {
-                final ok = await showDialog<bool>(
+                final ok = await showAppDialog<bool>(
                   context: context,
                   builder: (context) => AlertDialog(
                     title: const Text('Сбросить все предметы?'),

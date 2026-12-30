@@ -39,7 +39,7 @@ class _AnnounceDialogState extends State<AnnounceDialog> {
     super.dispose();
   }
 
-  String _label(ResolvedLesson l) => '${dayTitle(l.date)} · ${l.pair} пара';
+  String _label(ResolvedLesson l) => '${dayHeading(l.date)} · ${l.pair} пара';
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +52,7 @@ class _AnnounceDialogState extends State<AnnounceDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(widget.lesson.subject, style: theme.textTheme.titleSmall),
           const SizedBox(height: Gap.md),
-          Wrap(spacing: Gap.sm, children: [
+          Wrap(spacing: Gap.sm, runSpacing: Gap.xs, children: [
             for (final k in announceKinds) ChoiceChip(label: Text(k.title), selected: _kind == k, onSelected: (_) => setState(() => _kind = k)),
           ]),
           const SizedBox(height: Gap.lg),

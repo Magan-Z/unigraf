@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_sheet.dart';
 import '../../app_state.dart';
 import '../../core/formatting.dart';
 import '../../domain/homework.dart';
@@ -80,11 +81,14 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
       backgroundColor: Colors.transparent,
       floatingActionButton: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom), // над стеклянной панелью
-        child: FloatingActionButton.extended(
+        child: MorphSource(
+          radius: Radii.lg,
+          color: theme.colorScheme.primary,
+          child: FloatingActionButton.extended(
           onPressed: () => showAddHomework(context, forGroup: tab == _Tab.group), // из вкладки «Староста» — сразу для всей группы
           icon: const Icon(Icons.add_rounded),
           label: const Text('Добавить ДЗ'),
-        ),
+        )),
       ),
       body: homework.when(
         loading: () => const Center(child: CircularProgressIndicator()),

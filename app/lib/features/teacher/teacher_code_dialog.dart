@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/app_dialog.dart';
 import '../../data/remote/shared_api.dart';
 import '../../domain/teacher_homework.dart';
 import '../../teacher_actions.dart';
@@ -11,7 +12,7 @@ import '../../theme/tokens.dart';
 /// Показывает окно и возвращает данные кода, если он подошёл (иначе null).
 Future<TeacherSession?> showTeacherCodeDialog(BuildContext context) {
   final container = ProviderScope.containerOf(context);
-  return showDialog<TeacherSession>(context: context, builder: (_) => _TeacherCodeDialog(container: container));
+  return showAppDialog<TeacherSession>(context: context, builder: (_) => _TeacherCodeDialog(container: container));
 }
 
 class _TeacherCodeDialog extends StatefulWidget {

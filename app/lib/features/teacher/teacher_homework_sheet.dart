@@ -16,10 +16,10 @@ import '../../domain/models.dart';
 import '../../domain/teacher.dart';
 import '../../domain/teacher_homework.dart';
 import '../../teacher_actions.dart';
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import '../homework/homework_form_widgets.dart';
 import 'teacher_code_dialog.dart';
+import '../common/app_sheet.dart';
 
 /// Открывает окно отправки. [subject] — предмет, если известен (нажатие на пару); [editing] — изменить прежнюю отправку.
 /// Если кода преподавателя ещё нет, сначала просит его ввести.
@@ -30,11 +30,8 @@ Future<void> showTeacherHomeworkSheet(BuildContext context, {String? subject, Te
     if (got == null || !context.mounted) return;
   }
   if (!context.mounted) return;
-  await showModalBottomSheet<void>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    isScrollControlled: true,
-    useSafeArea: true,
+  await showAppSheet<void>(
+    context,
     builder: (_) => _TeacherHomeworkSheet(initialSubject: subject, editing: editing),
   );
 }
@@ -108,10 +105,8 @@ class _TeacherHomeworkSheetState extends ConsumerState<_TeacherHomeworkSheet> {
 
   Future<void> _attach() async {
     final picker = ref.read(attachmentPickerProvider);
-    final source = await showModalBottomSheet<String>(
-      context: context,
-      sheetAnimationStyle: kSheetMotion,
-      showDragHandle: true,
+    final source = await showAppSheet<String>(
+      context,
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Сфотографировать'), onTap: () => Navigator.pop(context, 'camera')),
@@ -306,7 +301,7 @@ class _TeacherHomeworkSheetState extends ConsumerState<_TeacherHomeworkSheet> {
                   ),
                   const SizedBox(height: Gap.xl),
                   DueDateField(
-                    value: due == null ? null : dayTitle(due),
+                    value: due == null ? null : dayHeading(due),
                     placeholder: subject == null ? 'Выберите предмет' : 'Занятий не найдено, выберите дату',
                     hint: _manualDue == null ? 'Подставлено автоматически: ближайшее ваше занятие' : 'Выбрано вручную',
                     onTap: () async {

@@ -10,16 +10,15 @@ import '../../core/formatting.dart';
 import '../../domain/homework.dart';
 import '../../domain/lesson_homework.dart';
 import '../../domain/models.dart';
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
+import '../common/app_sheet.dart';
+import '../common/surface_card.dart';
 
 Future<void> showLessonHomework(BuildContext context, ResolvedLesson lesson) {
-  return showModalBottomSheet<void>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+  final tone = ProviderScope.containerOf(context).read(subjectStylesProvider).tone(lesson.subject, Theme.of(context).brightness);
+  return showAppSheet<void>(
+    context,
+    tint: tone.container.withValues(alpha: 0.5),
     builder: (_) => _LessonHomeworkSheet(lesson: lesson),
   );
 }
@@ -86,16 +85,18 @@ class _LessonHomeworkSheet extends ConsumerWidget {
             ]),
           ),
           Flexible(
-            child: ListView.separated(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, 0),
+              child: SurfaceCard(child: ListView.separated(
               shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.xs, Gap.xs),
               itemCount: items.length,
               separatorBuilder: (_, _) => Divider(height: 1, color: scheme.outlineVariant),
               itemBuilder: (context, i) => _ItemRow(item: items[i], onChanged: (v) {
                 v ? HapticFeedback.lightImpact() : HapticFeedback.selectionClick();
                 _setDone(ref, items[i], v);
               }),
-            ),
+            ))),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.lg, Gap.md),

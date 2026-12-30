@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/formatting.dart';
 import '../../domain/lesson_homework.dart';
 import '../../theme/tokens.dart';
+import 'app_sheet.dart';
 import 'press_scale.dart';
 
 /// Красный цвет значка «надо сделать»: один и тот же в светлой и тёмной теме, белый значок на нём читается (контраст ≥ 4,5:1).
@@ -90,7 +91,7 @@ class HomeworkBadge extends StatelessWidget {
           width: size,
           height: size,
           child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-            PressScale(scale: 0.94, child: tile),
+            PressScale(scale: 0.94, child: MorphSource(radius: 10, color: bg, child: tile)),
             if (!done && count > 1)
               Positioned(
                 top: (size - visual) / 2 - 6,
@@ -199,7 +200,7 @@ class HomeworkInlineBadge extends StatelessWidget {
         radius: 24,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          child: MorphSource(radius: Radii.sm, child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             Stack(alignment: Alignment.center, children: [
               HomeworkIcon(color: color, size: 24),
               if (done)
@@ -219,7 +220,7 @@ class HomeworkInlineBadge extends StatelessWidget {
                 padding: const EdgeInsets.only(left: Gap.xs),
                 child: Text('${homework.open}', textScaler: TextScaler.noScaling, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
               ),
-          ]),
+          ])),
         ),
       ),
     );

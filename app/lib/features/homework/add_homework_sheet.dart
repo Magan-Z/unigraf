@@ -18,8 +18,8 @@ import '../../domain/homework.dart';
 import '../../domain/homework_due.dart';
 import '../../domain/models.dart';
 import '../../domain/week_view.dart';
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
+import '../common/app_sheet.dart';
 
 /// Открывает окно добавления. [subject] — предмет, если уже известен (например, по долгому нажатию на пару).
 /// [forGroup] — староста открыл окно из вкладки «Староста»: переключатель «Для всей группы» сразу включён.
@@ -28,11 +28,8 @@ Future<void> showAddHomework(BuildContext context, {String? subject, bool forGro
   if (ProviderScope.containerOf(context).read(isTeacherModeProvider)) {
     return showTeacherHomeworkSheet(context, subject: subject);
   }
-  return showModalBottomSheet<void>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showAppSheet<void>(
+    context,
     builder: (_) => _AddHomeworkSheet(initialSubject: subject, initialForGroup: forGroup),
   );
 }
@@ -95,10 +92,8 @@ class _AddHomeworkSheetState extends ConsumerState<_AddHomeworkSheet> {
   /// Меню «Прикрепить»: камера, галерея или любой файл.
   Future<void> _attach() async {
     final picker = ref.read(attachmentPickerProvider);
-    final source = await showModalBottomSheet<String>(
-      context: context,
-      sheetAnimationStyle: kSheetMotion,
-      showDragHandle: true,
+    final source = await showAppSheet<String>(
+      context,
       builder: (context) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Сфотографировать'), onTap: () => Navigator.pop(context, 'camera')),
@@ -247,7 +242,7 @@ class _AddHomeworkSheetState extends ConsumerState<_AddHomeworkSheet> {
                   ),
                   const SizedBox(height: Gap.xl),
                   DueDateField(
-                    value: due == null ? null : dayTitle(due),
+                    value: due == null ? null : dayHeading(due),
                     placeholder: _subject == null ? 'Выберите предмет' : 'Занятий не найдено, выберите дату',
                     hint: _manualDue == null ? 'Подставлено автоматически: ближайшее занятие' : 'Выбрано вручную',
                     onTap: () async {

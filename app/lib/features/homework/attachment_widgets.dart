@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../common/app_dialog.dart';
 import '../../app_state.dart';
 import '../../data/remote/shared_api.dart';
 import '../../domain/attachment.dart';
@@ -118,7 +119,7 @@ class AttachmentStrip extends ConsumerWidget {
 Future<void> openAttachment(BuildContext context, WidgetRef ref, Attachment a) async {
   final store = ref.read(attachmentStoreProvider);
   if (a.isImage && store.exists(a)) {
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (_) => Dialog(
         clipBehavior: Clip.antiAlias,

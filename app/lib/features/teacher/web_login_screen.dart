@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../common/app_dialog.dart';
 import '../../config.dart';
 import '../../data/remote/shared_api.dart';
 import '../../domain/web_pair.dart';
@@ -97,7 +98,7 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
       _say('Это не код входа UniGraf. Откройте страницу на компьютере и сканируйте QR с неё', error: true);
       return;
     }
-    final number = await showDialog<String>(context: context, builder: (_) => const _NumberDialog());
+    final number = await showAppDialog<String>(context: context, builder: (_) => const _NumberDialog());
     if (number == null || !mounted) return;
     if (number == _useCodeInstead) {
       _codeFocus.requestFocus();
@@ -113,7 +114,7 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
       return;
     }
     if (_busy) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         content: const Text('Вы сами открыли страницу на компьютере рядом с собой? Код нельзя вводить по чужой просьбе'),

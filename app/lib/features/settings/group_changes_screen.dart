@@ -49,7 +49,7 @@ class GroupChangesScreen extends ConsumerWidget {
                 for (final o in overrides)
                   _Item(
                     title: describeOverride(o.toOverride()),
-                    subtitle: dayTitle(o.date),
+                    subtitle: dayHeading(o.date),
                     onDelete: () => _run(context, () => GroupEditorActions.of(context).deleteOverride(o.id)),
                   ),
                 if (homework.isNotEmpty) Padding(padding: const EdgeInsets.only(top: Gap.lg, bottom: Gap.sm), child: Text('Домашние задания', style: theme.textTheme.titleMedium)),

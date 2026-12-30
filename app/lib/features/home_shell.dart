@@ -26,6 +26,7 @@ import 'settings/settings_pages.dart' show notificationEnabledProvider;
 import 'settings/settings_screen.dart';
 import 'today/today_screen.dart';
 import 'week/week_screen.dart';
+import 'common/app_sheet.dart';
 
 // Живёт до закрытия приложения, даже если пользователь сменил группу.
 final _notificationPromptShown = Provider((ref) => ValueNotifier(false));
@@ -182,9 +183,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
       final minutes = settings.notifyBeforeMin;
       if (minutes == 0 && !settings.eveningHomeworkReminder) return;
       shown.value = true;
-      final answer = showModalBottomSheet<bool>(
-        context: context,
-        sheetAnimationStyle: kSheetMotion,
+      final answer = showAppSheet<bool>(
+        context,
         builder: (context) => SafeArea(child: SingleChildScrollView(
           padding: const EdgeInsets.all(Gap.lg),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -269,11 +269,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
         index: _tab,
         onSelect: _pick,
         items: const [
-          GlassNavItem(Icons.today_outlined, Icons.today, 'Сегодня'),
-          GlassNavItem(Icons.calendar_view_week_outlined, Icons.calendar_view_week, 'Неделя'),
-          GlassNavItem(Icons.assignment_outlined, Icons.assignment, 'ДЗ'),
-          GlassNavItem(Icons.search, Icons.search, 'Поиск'),
-          GlassNavItem(Icons.settings_outlined, Icons.settings, 'Настройки'),
+          GlassNavItem(Icons.today_outlined, Icons.today, 'Сегодня', motion: NavMotion.page),
+          GlassNavItem(Icons.calendar_view_week_outlined, Icons.calendar_view_week, 'Неделя', motion: NavMotion.squeeze),
+          GlassNavItem(Icons.assignment_outlined, Icons.assignment, 'ДЗ', motion: NavMotion.tilt),
+          GlassNavItem(Icons.search, Icons.search, 'Поиск', motion: NavMotion.look),
+          GlassNavItem(Icons.settings_outlined, Icons.settings, 'Настройки', motion: NavMotion.turn),
         ],
       ),
     );

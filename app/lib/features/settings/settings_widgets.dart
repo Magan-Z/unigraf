@@ -2,18 +2,16 @@
 
 import 'package:flutter/material.dart';
 
-import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import '../common/reveal.dart';
 import '../common/surface_card.dart';
+import '../common/tint_badge.dart';
+import '../common/app_sheet.dart';
 
 /// Нижнее окно со списком вариантов (радиокнопки). Возвращает выбранное значение или null.
 Future<T?> chooseSetting<T>(BuildContext context, String title, Map<T, String> options, T current) {
-  return showModalBottomSheet<T>(
-    context: context,
-    sheetAnimationStyle: kSheetMotion,
-    useSafeArea: true,
-    isScrollControlled: true,
+  return showAppSheet<T>(
+    context,
     builder: (sheetContext) => SafeArea(
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -84,6 +82,29 @@ class SettingsSection extends StatelessWidget {
   }
 }
 
+/// Цвет плашки по смыслу значка: свою строку видно с первого взгляда. Остальные — голубые.
+final _hues = {
+  Icons.brightness_6_rounded: Hue.indigo,
+  Icons.contrast_rounded: Hue.indigo,
+  Icons.palette_rounded: Hue.violet,
+  Icons.color_lens_rounded: Hue.violet,
+  Icons.menu_book_rounded: Hue.coral,
+  Icons.label_rounded: Hue.coral,
+  Icons.groups_rounded: Hue.teal,
+  Icons.admin_panel_settings_rounded: Hue.teal,
+  Icons.verified_rounded: Hue.green,
+  Icons.sync_rounded: Hue.green,
+  Icons.system_update_rounded: Hue.green,
+  Icons.sports_rounded: Hue.green,
+  Icons.vpn_key_rounded: Hue.amber,
+  Icons.notifications_rounded: Hue.amber,
+  Icons.notifications_active_rounded: Hue.amber,
+  Icons.notifications_off_rounded: Hue.slate,
+  Icons.assignment_late_rounded: Hue.rose,
+  Icons.logout_rounded: Hue.rose,
+  Icons.info_rounded: Hue.slate,
+};
+
 /// Плашка со значком слева — единый «ключ» всех строк.
 class _IconBadge extends StatelessWidget {
   const _IconBadge(this.icon);
@@ -91,15 +112,7 @@ class _IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(Radii.sm)),
-        child: Icon(icon, size: 22, color: scheme.onPrimaryContainer),
-      ),
-    );
+    return TintBadge.hue(icon, _hues[icon] ?? Hue.sky, Theme.of(context).brightness);
   }
 }
 
@@ -118,7 +131,7 @@ class SettingsRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final valueStyle = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
-    return InkWell(
+    final row = InkWell(
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
@@ -147,6 +160,8 @@ class SettingsRow extends StatelessWidget {
         ),
       ),
     );
+    // Список вариантов вырастает из самой строки
+    return onTap == null ? row : MorphSource(radius: Radii.sm, child: row);
   }
 }
 
