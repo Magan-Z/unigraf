@@ -32,12 +32,16 @@ const _palette = <(Color, Color, Color, Color)>[
 ];
 
 /// Устойчивый хеш строки (FNV-1a): один и тот же предмет всегда получает один и тот же цвет,
-/// на любом телефоне и после обновления приложения.
+/// на любом телефоне, в браузере и после обновления приложения.
+/// Умножение разбито на две половины: в браузере числа точны только до 2^53, и прямое умножение там
+/// теряло младшие знаки, из-за чего цвета в веб-версии отличались от APK.
 int stableHash(String text) {
+  const prime = 0x01000193;
   var hash = 0x811C9DC5;
   for (final unit in text.codeUnits) {
     hash ^= unit;
-    hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    final high = ((hash >>> 16) * prime) & 0xFFFF;
+    hash = ((hash & 0xFFFF) * prime + high * 0x10000) & 0xFFFFFFFF;
   }
   return hash;
 }
