@@ -66,6 +66,10 @@ self.addEventListener('message', (event) => {
       if (typeof name !== 'string' || !ENGINE.test(name)) continue;
       if (!(await cache.match(name))) await cache.add(new Request(name, { cache: 'no-cache' })).catch(() => {});
     }
+    // Работает сборка WebAssembly: обычная, оставшаяся от прошлой версии, больше не нужна и только занимает место
+    if (list.includes('main.dart.wasm')) {
+      for (const name of ['main.dart.js', 'canvaskit/chromium/canvaskit.js', 'canvaskit/chromium/canvaskit.wasm']) await cache.delete(name);
+    }
   })());
 });
 
