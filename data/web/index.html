@@ -131,7 +131,7 @@
   /* ---------- Главный экран ---------- */
   .hero { display: grid; gap: 36px; padding: 28px 0 52px; align-items: center; }
   h1 { font-size: clamp(2.1rem, 7.2vw, 2.95rem); line-height: 1.06; letter-spacing: -.03em; font-weight: 800; margin: 0 0 18px; text-wrap: balance; }
-  h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--amber-soft) 62% 92%, transparent 92%); background-size: 0% 100%; background-repeat: no-repeat; padding-bottom: .04em; }
+  h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--amber-soft) 62% 92%, transparent 92%); background-size: 100% 100%; background-repeat: no-repeat; padding-bottom: .04em; }
   .lead { font-size: 1.15rem; color: var(--muted); max-width: 31em; margin: 0 0 26px; text-wrap: pretty; }
   .cta { display: flex; flex-wrap: wrap; gap: 12px; }
 
@@ -341,15 +341,11 @@
   .dock .btn { width: 100%; min-height: 54px; box-shadow: 0 2px 6px rgba(0, 0, 0, .18), 0 16px 34px rgba(0, 26, 99, .35); }
 
   /* ---------- Движение ---------- */
-  @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
   @keyframes phoneIn { from { opacity: 0; transform: translateY(46px) rotateX(8deg) scale(.96); } to { opacity: 1; transform: none; } }
   @keyframes paneIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  @keyframes hl { to { background-size: 100% 100%; } }
   @keyframes bell { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   @media (prefers-reduced-motion: no-preference) {
-    .hero .a { animation: rise .8s var(--ease) both; animation-delay: calc(var(--i, 0) * 80ms + 80ms); }
     .hero .stage { animation: phoneIn 1s var(--ease) .25s both; }
-    h1 em { animation: hl .9s var(--ease) .75s forwards; }
     /* появление при прокрутке: без скриптов всё просто видно */
     .js .rv { opacity: 0; transform: translateY(20px); transition: opacity .7s var(--ease), transform .7s var(--ease); transition-delay: calc(var(--d, 0) * 70ms); }
     .js .rv.in { opacity: 1; transform: none; }
@@ -358,7 +354,6 @@
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    h1 em { background-size: 100% 100%; }
     .seg::before, .btn, .phone, .dock, .tile, .t-note { transition-duration: .01ms !important; }
     .panel:not([hidden]), .find-out [data-pane].on { animation: none; }
   }
@@ -418,9 +413,9 @@
     <!-- ГЛАВНЫЙ ЭКРАН -->
     <div class="hero">
       <div>
-        <h1 class="a" style="--i:0">Пары, аудитории и домашка — <em>в одном месте</em></h1>
-        <p class="lead a" style="--i:1">Для студентов ИМФИТ. Открыли телефон и сразу видно, где и когда ваша пара. Без регистрации, работает без интернета.</p>
-        <div class="cta a" id="cta" style="--i:2">
+        <h1>Пары, аудитории и домашка — <em>в одном месте</em></h1>
+        <p class="lead">Для студентов ИМФИТ. Открыли телефон и сразу видно, где и когда ваша пара. Без регистрации, работает без интернета.</p>
+        <div class="cta" id="cta">
           <a class="btn primary" id="btn-android" href="unigraf.apk" data-shared download data-os="android">
             Скачать для Android
             <small id="apk-meta">бесплатно · файл APK</small>
