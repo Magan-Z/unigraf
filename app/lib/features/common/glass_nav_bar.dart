@@ -225,7 +225,11 @@ class _Tab extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(item.label, maxLines: 1, softWrap: false, overflow: TextOverflow.visible, style: theme.textTheme.labelSmall?.copyWith(color: color, letterSpacing: 0)),
+              // На узком экране длинная подпись («Настройки») чуть уменьшается, а не вылезает за свою вкладку
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(item.label, maxLines: 1, softWrap: false, style: theme.textTheme.labelSmall?.copyWith(color: color, letterSpacing: 0)),
+              ),
             ]);
           },
         ),
