@@ -2,24 +2,35 @@
 // задания, а при закрытии всё складывается обратно на своё место. Так видно, к чему относится окно и куда оно делось.
 //
 // Устроено так: само окно — обычный showModalBottomSheet (жесты, «назад», чтение с экрана работают как всегда), а превращение
-// рисует [_RenderMorph]: он не меняет размеры и раскладку, только показывает окно в другом месте и другой величины. Поэтому
-// содержимое не пересобирается на каждом кадре. Полупрозрачных слоёв тоже нет: содержимое проявляется из-под заливки цветом окна.
+// рисует [_RenderMorph]: он не меняет размеры и раскладку, только показывает окно в другом месте и вырезает из него нужный кусок.
+// Поэтому содержимое не пересобирается на каждом кадре. Чего здесь намеренно нет (из-за этого открытие дёргалось):
+//  • масштаба у содержимого: буквы под каждый новый размер рисуются заново, а в конце «перещёлкивают» на место;
+//  • полупрозрачных слоёв: содержимое проявляется из-под заливки цветом окна;
+//  • разных углов: нижние скругления всегда есть, просто у раскрытого окна они за краем экрана.
 //
 // Если коснулись не [MorphSource], окно потянули пальцем или в системе выключены анимации — оно просто выезжает и уезжает вниз.
 
+import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 
 import '../../theme/next_design.dart';
 import '../../theme/tokens.dart';
 import 'surface_card.dart';
 
+const _growTime = Duration(milliseconds: 400);
+
+/// Быстрый отклик и мягкая остановка, но без долгого «доползания» последних пикселей.
+const _growCurve = Cubic(0.25, 0.8, 0.3, 1);
+
 /// Превращение чуть дольше обычного выезда: проходит больший путь. Закрытие заметно быстрее.
 const _morphMotion = AnimationStyle(
   curve: kSheetCurve,
-  duration: Duration(milliseconds: 440),
+  duration: _growTime,
   reverseCurve: Curves.easeOutCubic,
   reverseDuration: Duration(milliseconds: 300),
 );
@@ -166,11 +177,18 @@ class _SheetFrame extends StatefulWidget {
 /// Что сейчас происходит с окном.
 enum _Phase { growing, open, folding, sliding }
 
-class _SheetFrameState extends State<_SheetFrame> {
+class _SheetFrameState extends State<_SheetFrame> with SingleTickerProviderStateMixin {
   late final Animation<double> _route;
   late _Phase _phase;
   Rect? _origin;
   double _last = 0;
+
+  /// Свои часы раскрытия. Первый кадр окна тяжёлый (строится всё меню), и обычная анимация за это время ушла бы вперёд:
+  /// заминка, а потом прыжок. Эти часы за один кадр не продвигаются дальше, чем на обычный кадр.
+  final _grown = ValueNotifier<double>(0);
+  late final Ticker _clock = createTicker(_advance);
+  Duration _before = Duration.zero;
+  int _frames = 0;
   double _foldFrom = 1; // доля раскрытия, с которой начали складывать
   double _foldValue = 1; // и значение анимации в этот миг
   bool _ready = false;
@@ -188,14 +206,29 @@ class _SheetFrameState extends State<_SheetFrame> {
     _ready = true;
     _origin = widget.source?._rect();
     _phase = _origin == null ? _Phase.sliding : _Phase.growing;
-    if (_phase == _Phase.growing) widget.source!._hide(true);
+    if (_phase == _Phase.growing) {
+      widget.source!._hide(true);
+      _clock.start();
+    }
     _route = ModalRoute.of(context)!.animation!
       ..addListener(_tick)
       ..addStatusListener(_status);
   }
 
+  void _advance(Duration elapsed) {
+    final step = (elapsed - _before).inMicroseconds;
+    _before = elapsed;
+    final most = _frames++ < 4 ? 17000 : 34000;
+    _grown.value = math.min(1, _grown.value + math.min(step, most) / _growTime.inMicroseconds);
+    if (_grown.value < 1) return;
+    _clock.stop();
+    if (_phase == _Phase.growing) _phase = _Phase.open;
+  }
+
   @override
   void dispose() {
+    _clock.dispose();
+    _grown.dispose();
     _route
       ..removeListener(_tick)
       ..removeStatusListener(_status);
@@ -206,7 +239,7 @@ class _SheetFrameState extends State<_SheetFrame> {
 
   /// Раскрытие от 0 (карточка) до 1 (окно); null — окно стоит или едет само, превращения нет.
   double? _progress() => switch (_phase) {
-        _Phase.growing => kSheetCurve.transform(_route.value.clamp(0, 1)),
+        _Phase.growing => _growCurve.transform(_grown.value),
         _Phase.folding => _foldFrom * (1 - kSheetCurve.transform((1 - _route.value / _foldValue).clamp(0, 1))),
         _Phase.open || _Phase.sliding => null,
       };
@@ -219,6 +252,7 @@ class _SheetFrameState extends State<_SheetFrame> {
   }
 
   void _slide() {
+    if (_clock.isActive) _clock.stop();
     _phase = _Phase.sliding;
     widget.source?._hide(false);
   }
@@ -226,7 +260,8 @@ class _SheetFrameState extends State<_SheetFrame> {
   void _status(AnimationStatus status) {
     switch (status) {
       case AnimationStatus.completed:
-        if (widget.source != null) _phase = _Phase.open;
+        // Потянули и отпустили: окно вернулось на место
+        if (widget.source != null && _phase == _Phase.sliding) _phase = _Phase.open;
       case AnimationStatus.reverse:
         if (_phase != _Phase.open && _phase != _Phase.growing) return;
         final back = widget.source?._rect(); // список под окном мог сдвинуться
@@ -235,6 +270,7 @@ class _SheetFrameState extends State<_SheetFrame> {
         _foldValue = _route.value;
         _origin = back;
         _phase = _Phase.folding;
+        _clock.stop();
         widget.source!._hide(true);
       case AnimationStatus.dismissed:
         widget.source?._hide(false);
@@ -249,7 +285,8 @@ class _SheetFrameState extends State<_SheetFrame> {
     final color = theme.bottomSheetTheme.backgroundColor ?? scheme.surface;
     final tint = widget.tint;
     return _Morph(
-      route: _route,
+      motion: Listenable.merge([_route, _grown]),
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
       progress: _progress,
       origin: () => _origin!,
       image: widget.image,
@@ -308,7 +345,8 @@ class _Handle extends StatelessWidget {
 
 class _Morph extends SingleChildRenderObjectWidget {
   const _Morph({
-    required this.route,
+    required this.motion,
+    required this.pixelRatio,
     required this.progress,
     required this.origin,
     required this.image,
@@ -319,7 +357,8 @@ class _Morph extends SingleChildRenderObjectWidget {
     super.child,
   });
 
-  final Animation<double> route;
+  final Listenable motion;
+  final double pixelRatio;
   final double? Function() progress;
   final Rect Function() origin;
   final ui.Image? image;
@@ -341,33 +380,31 @@ class _RenderMorph extends RenderProxyBox {
   _RenderMorph(this._config);
   _Morph _config;
   set config(_Morph value) {
-    if (attached && value.route != _config.route) {
-      _config.route.removeListener(markNeedsPaint);
-      value.route.addListener(markNeedsPaint);
+    if (attached && value.motion != _config.motion) {
+      _config.motion.removeListener(markNeedsPaint);
+      value.motion.addListener(markNeedsPaint);
     }
     _config = value;
     markNeedsPaint();
   }
 
   final _clip = LayerHandle<ClipRRectLayer>();
-  final _scale = LayerHandle<TransformLayer>();
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _config.route.addListener(markNeedsPaint);
+    _config.motion.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _config.route.removeListener(markNeedsPaint);
+    _config.motion.removeListener(markNeedsPaint);
     super.detach();
   }
 
   @override
   void dispose() {
     _clip.layer = null;
-    _scale.layer = null;
     super.dispose();
   }
 
@@ -376,46 +413,38 @@ class _RenderMorph extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final t = _config.progress();
-    const top = Radius.circular(Radii.xl);
     if (t == null || t >= 1) {
-      final shape = RRect.fromRectAndCorners(offset & size, topLeft: top, topRight: top);
+      final shape = RRect.fromRectAndRadius(offset & Size(size.width, size.height + Radii.xl), const Radius.circular(Radii.xl));
       context.canvas.drawRRect(shape, Paint()..color = _config.color);
-      _scale.layer = null;
       _clip.layer = context.pushClipRRect(needsCompositing, offset, Offset.zero & size, shape.shift(-offset), super.paint, oldLayer: _clip.layer);
       return;
     }
 
     // Окно уже едет снизу вверх само, поэтому рисуем его не там, где оно сейчас, а относительно экрана
     final here = localToGlobal(Offset.zero);
-    final target = Rect.fromLTWH(here.dx, _config.bottom - size.height, size.width, size.height);
-    final rect = Rect.lerp(_config.origin(), target, t)!.shift(offset - here);
-    final small = Radius.circular(_config.sourceRadius);
-    final low = Radius.lerp(Radius.lerp(small, top, t)!, Radius.zero, _between(t, 0.9, 1))!;
-    final high = Radius.lerp(small, top, t)!;
-    final shape = RRect.fromRectAndCorners(rect, topLeft: high, topRight: high, bottomLeft: low, bottomRight: low);
+    final target = Rect.fromLTWH(here.dx, _config.bottom - size.height, size.width, size.height + Radii.xl);
+    final at = Rect.lerp(_config.origin(), target, t)!;
+    // Ровно по точкам экрана: иначе буквы и плашки округляются по-разному и дрожат относительно друг друга
+    final rect = Rect.fromLTRB(_snap(at.left), _snap(at.top), _snap(at.right), _snap(at.bottom)).shift(offset - here);
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(lerpDouble(_config.sourceRadius, Radii.xl, t)!));
     final fill = Color.lerp(_config.sourceColor, _config.color, _between(t, 0, 0.55))!;
 
-    context.canvas
-      ..drawRRect(
+    final shadow = 1 - _between(t, 0, 0.6);
+    if (shadow > 0) {
+      context.canvas.drawRRect(
         shape.shift(const Offset(0, 6)),
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.12 * (1 - t))
+          ..color = Colors.black.withValues(alpha: 0.12 * shadow)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
-      )
-      ..drawRRect(shape, Paint()..color = fill);
+      );
+    }
+    context.canvas.drawRRect(shape, Paint()..color = fill);
 
-    final ratio = rect.width / size.width;
     final seen = Curves.easeOut.transform(_between(t, 0.2, 0.62)); // насколько проявилось содержимое
+    // Содержимое сразу в полном размере и по середине растущего окна: растёт только вырез
+    final content = Offset(_snap(at.center.dx - size.width / 2), _snap(at.top)) + offset - here;
     _clip.layer = context.pushClipRRect(needsCompositing, Offset.zero, rect, shape, (context, _) {
-      if (seen > 0) {
-        _scale.layer = context.pushTransform(
-          needsCompositing,
-          rect.topLeft,
-          Matrix4.diagonal3Values(ratio, ratio, 1),
-          super.paint,
-          oldLayer: _scale.layer,
-        );
-      }
+      if (seen > 0) super.paint(context, content);
       // Вместо полупрозрачного слоя — заливка цветом окна поверх: на вид то же самое, а стоит гораздо дешевле
       if (seen < 1) context.canvas.drawRect(rect, Paint()..color = fill.withValues(alpha: 1 - seen));
       final image = _config.image;
@@ -433,4 +462,6 @@ class _RenderMorph extends RenderProxyBox {
       }
     }, oldLayer: _clip.layer);
   }
+
+  double _snap(double value) => (value * _config.pixelRatio).roundToDouble() / _config.pixelRatio;
 }

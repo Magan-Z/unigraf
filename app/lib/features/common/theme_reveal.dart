@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../theme/next_design.dart';
+import 'page_color.dart';
 
 class ThemeReveal extends StatefulWidget {
   const ThemeReveal({super.key, required this.child});
@@ -33,6 +34,7 @@ class _ThemeRevealState extends State<ThemeReveal> with SingleTickerProviderStat
     final scheme = Theme.of(context).colorScheme;
     final old = _scheme;
     _scheme = scheme;
+    if (old != scheme) setPageColor(scheme.surface);
     if (old == null || old == scheme || MediaQuery.disableAnimationsOf(context)) return;
     final image = _snapshot();
     if (image == null) return;
